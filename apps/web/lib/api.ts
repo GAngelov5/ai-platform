@@ -47,6 +47,38 @@ export async function api<T>(path: string, init: { method?: string; body?: unkno
   return json as T;
 }
 
+/**
+ * POSTs a file as the request body (its name URI-encoded in `x-file-name`), reporting upload
+ * progress from 0 to 1. A failed connection rejects with status 0; `signal` cancels the upload.
+ */
+export async function uploadFile<T>(path: string, file: File, onProgress: (fraction: number) => void, signal?: AbortSignal): Promise<T> {
+  const csrf = await ensureCsrf();
+  return new Promise<T>((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open("POST", path);
+    xhr.withCredentials = true;
+    xhr.setRequestHeader(CSRF_HEADER, csrf);
+    // Never the file's own type: the API must receive the bytes untouched.
+    xhr.setRequestHeader("content-type", "application/octet-stream");
+    xhr.setRequestHeader("x-file-name", encodeURIComponent(file.name));
+    xhr.upload.onprogress = (e) => e.lengthComputable && onProgress(e.loaded / e.total);
+    xhr.onload = () => {
+      let json: unknown;
+      try {
+        json = xhr.responseText ? JSON.parse(xhr.responseText) : undefined;
+      } catch {
+        json = undefined;
+      }
+      if (xhr.status >= 200 && xhr.status < 300) resolve(json as T);
+      else reject(new ApiRequestError(xhr.status, json as ApiError | undefined));
+    };
+    xhr.onerror = () => reject(new ApiRequestError(0, undefined));
+    xhr.onabort = () => reject(new DOMException("The upload was cancelled", "AbortError"));
+    signal?.addEventListener("abort", () => xhr.abort(), { once: true });
+    xhr.send(file);
+  });
+}
+
 /** POSTs and consumes a `text/event-stream` response, calling onEvent per `data:` JSON line. */
 export async function apiStream<E>(path: string, body: unknown, onEvent: (e: E) => void, signal?: AbortSignal): Promise<void> {
   const res = await fetch(path, {

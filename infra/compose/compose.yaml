@@ -28,6 +28,14 @@ x-app-env: &app-env
   MODEL_NAME: ${MODEL_NAME:-}
   MODEL_API_KEY: ${MODEL_API_KEY:-}
   MODEL_APPROVED_ENDPOINTS: ${MODEL_APPROVED_ENDPOINTS:-}
+  # Uploaded meeting recordings: the transcriber service below (profile "transcriber").
+  TRANSCRIBER_API_URL: ${TRANSCRIBER_API_URL:-}
+  TRANSCRIBER_API_KEY: ${TRANSCRIBER_API_KEY:-}
+  # Meeting protocols: kept recordings (the api's meeting-recordings volume), logo, defaults.
+  MEETING_RECORDINGS_DIR: ${MEETING_RECORDINGS_DIR:-/data/meeting-recordings}
+  MEETING_PROTOCOL_LOGO: ${MEETING_PROTOCOL_LOGO:-}
+  MEETING_DEFAULT_TYPE: ${MEETING_DEFAULT_TYPE:-}
+  MEETING_DEFAULT_APPROVER: ${MEETING_DEFAULT_APPROVER:-}
 
 x-hardening: &hardening
   read_only: true
@@ -73,6 +81,8 @@ services:
     <<: *hardening
     environment: *app-env
     networks: [edge, backend]
+    # Uploaded meeting recordings, kept until their meeting is deleted.
+    volumes: ["meeting-recordings:/data/meeting-recordings"]
     depends_on:
       migrate: { condition: service_completed_successfully }
     restart: unless-stopped
@@ -140,7 +150,31 @@ services:
     restart: unless-stopped
     deploy: { resources: { limits: { cpus: "0.5", memory: 256M } } }
 
+  # Bulgarian speech recognition for uploaded meeting recordings (services/transcriber).
+  # Opt in: docker compose --profile transcriber up, with TRANSCRIBER_API_URL=http://transcriber:8090
+  # and the same TRANSCRIBER_API_KEY for both. CPU only; a one-hour recording takes a few minutes.
+  transcriber:
+    build: { context: ../../services/transcriber }
+    image: ai-platform/transcriber:${IMAGE_TAG:-dev}
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    environment:
+      TRANSCRIBER_API_KEY: ${TRANSCRIBER_API_KEY:-}
+      TRANSCRIBER_WORK_DIR: /work
+    volumes:
+      # The model (~4.6 GB), downloaded at a pinned commit on first start.
+      - transcriber-models:/models
+      # Recordings waiting to be transcribed; each is deleted once transcribed.
+      - transcriber-work:/work
+    # backend: reached by the API. transcriber-egress: only to download the model on first start;
+    # remove it once the model volume is filled to keep the service offline.
+    networks: [backend, transcriber-egress]
+    profiles: [transcriber]
+    restart: unless-stopped
+    deploy: { resources: { limits: { cpus: "4", memory: 8G } } }
+
 networks:
+  transcriber-egress: {}
   # Only the TLS proxy is attached to a routable network (for the published port).
   ingress: {}
   # Proxy <-> web/API. Internal: the API has no outbound internet route.
@@ -149,6 +183,9 @@ networks:
   backend: { internal: true }
 
 volumes:
+  meeting-recordings: {}
+  transcriber-models: {}
+  transcriber-work: {}
   postgres-vector-data: {}
   valkey-data: {}
   caddy-data: {}

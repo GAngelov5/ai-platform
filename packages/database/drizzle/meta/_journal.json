@@ -64,6 +64,27 @@
       "when": 1793537915627,
       "tag": "0008_passage_embeddings",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1796048761050,
+      "tag": "0009_meeting_captures",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1796059223165,
+      "tag": "0010_meeting_summaries",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1796419650002,
+      "tag": "0011_meeting_protocols",
+      "breakpoints": true
     }
   ]
 }

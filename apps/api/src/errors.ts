@@ -1,5 +1,6 @@
 import { Catch, HttpException, type ArgumentsHost, type ExceptionFilter } from "@nestjs/common";
 import { ActionConflictError } from "@platform/actions";
+import { MeetingBotError } from "@platform/connectors";
 import { KnowledgeBackendError } from "@platform/knowledge";
 import { NotFoundOrForbiddenError, NotLicensedError, UnauthenticatedError } from "@platform/security";
 import type { Response } from "express";
@@ -29,6 +30,27 @@ export class PlatformErrorFilter implements ExceptionFilter {
     if (err instanceof ActionConflictError) return send(409, { error: err.reason, message: err.message });
     // Licensing is about the deployment, not the user, so it is safe to say so (ADR 0014).
     if (err instanceof NotLicensedError) return send(403, { error: "not_licensed", message: err.message });
+    if (err instanceof MeetingBotError) {
+      // The message is written for the person who invited the bot; it never carries the link or a passcode.
+      const status = {
+        invalid_link: 400,
+        already_in_meeting: 409,
+        busy: 429,
+        not_found: 404,
+        unavailable: 503,
+        protocol_not_ready: 409,
+        invalid_protocol: 400,
+        protocol_locked: 409,
+        open_questions: 409,
+        no_recording: 404,
+        too_large: 413,
+        not_audio: 422,
+        too_long: 422,
+        transcriber_unavailable: 503,
+      }[err.code];
+      if (err.code === "unavailable" || err.code === "transcriber_unavailable") this.logger.warn({ requestId, reason: err.code }, "meeting service unavailable");
+      return send(status, { error: `meeting_${err.code}`, message: err.message });
+    }
     if (err instanceof NotFoundOrForbiddenError) return send(404, { error: "not_found", message: "Not found" });
     if (err instanceof UnauthenticatedError) return send(401, { error: "unauthenticated", message: "Authentication required" });
     if (err instanceof KnowledgeBackendError) {

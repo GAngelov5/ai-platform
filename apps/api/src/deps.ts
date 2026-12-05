@@ -5,6 +5,8 @@ import {
   GoogleCalendarProvider,
   NotionProvider,
   PersonalConnectionStore,
+  TranscriberClient,
+  VexaClient,
   type AirtableOAuthEndpoints,
   type ConnectorRegistry,
   type GoogleEndpoints,
@@ -33,6 +35,7 @@ import { WorkflowService } from "@platform/workflows";
 import { fileURLToPath } from "node:url";
 import type { Logger } from "./logger.js";
 import { OidcLogin } from "./auth/oidc.js";
+import { MeetingCaptureService } from "./meetings.service.js";
 
 export const DEFAULT_FIXTURES_ROOT = fileURLToPath(new URL("../../../fixtures", import.meta.url));
 /** The development licence: the default outside production (ADR 0014). */
@@ -66,6 +69,8 @@ export interface PlatformDeps {
   connections: { providers: OAuthProvider[]; store?: PersonalConnectionStore };
   /** Company sign-in (AUTH_MODE=oidc); undefined in development sign-in mode. */
   oidc?: OidcLogin;
+  /** Meetings (uploaded recordings, the notetaker bot) and their protocols; undefined when not configured. */
+  meetings?: MeetingCaptureService;
 }
 
 /** Chunks of exactly the catalogued version, from the platform content store (ADR 0009). */
@@ -144,6 +149,12 @@ export async function buildDeps(input: {
   airtableEndpoints?: AirtableOAuthEndpoints;
   /** Tests only: a local fake identity provider. */
   oidcFetch?: typeof fetch;
+  /** Tests only: a local fake notetaker service. */
+  vexaFetch?: typeof fetch;
+  /** Tests only: a local fake transcriber service. */
+  transcriberFetch?: typeof fetch;
+  /** Tests only: how long after a meeting ends its transcript is copied (default 10 s). */
+  meetingSettleMs?: number;
 }): Promise<PlatformDeps> {
   const { config, db, logger } = input;
   const repos = createRepositories(db);
@@ -205,5 +216,21 @@ export async function buildDeps(input: {
   });
   // The API creates and lists workflows; the worker dispatches and executes them.
   const workflows = new WorkflowService({ db, capabilities, actions, principals: repos.principals, audit: repos.audit, policyVersion: config.policyVersion, entitlements });
-  return { config, repos, knowledge, agents, entitlements, runtime, model, logger, pingDatabase: input.pingDatabase, actions, capabilities, connectors, workflows, admin: createAdminQueries(db), connections, oidc };
+  const m = config.meetings;
+  const meetings = m
+    ? new MeetingCaptureService({
+        repos,
+        vexa: m.vexa ? new VexaClient({ baseUrl: m.vexa.vexaUrl, apiKey: m.vexa.apiKey, fetch: input.vexaFetch }) : undefined,
+        meetVexa: m.vexa?.meet ? new VexaClient({ baseUrl: m.vexa.meet.vexaUrl, apiKey: m.vexa.meet.apiKey, fetch: input.vexaFetch }) : undefined,
+        transcriber: m.transcriber ? new TranscriberClient({ baseUrl: m.transcriber.url, apiKey: m.transcriber.apiKey, fetch: input.transcriberFetch }) : undefined,
+        maxUploadBytes: m.transcriber?.maxUploadBytes,
+        recordingsDir: m.recordingsDir,
+        protocolLogo: m.protocolLogo,
+        defaults: m.defaults,
+        botName: m.botName,
+        model,
+        settleMs: input.meetingSettleMs,
+      })
+    : undefined;
+  return { config, repos, knowledge, agents, entitlements, runtime, model, logger, pingDatabase: input.pingDatabase, actions, capabilities, connectors, workflows, admin: createAdminQueries(db), connections, oidc, meetings };
 }

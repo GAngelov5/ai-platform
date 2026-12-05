@@ -313,6 +313,9 @@ importers:
       '@platform/workflows':
         specifier: workspace:*
         version: link:../../packages/workflows
+      docx:
+        specifier: 9.9.0
+        version: 9.9.0
       openid-client:
         specifier: ^6.8.8
         version: 6.8.8

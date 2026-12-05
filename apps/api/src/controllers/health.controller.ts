@@ -49,6 +49,6 @@ export class HealthController {
   @Get("config/public")
   publicConfig(): PublicConfig {
     const c = this.deps.config;
-    return { brandName: c.brandName, environment: c.env, knowledgeProvider: c.knowledge.provider, modelProvider: this.deps.model.descriptor.provider, modelMode: c.model.mode, authMode: c.auth.mode };
+    return { brandName: c.brandName, environment: c.env, knowledgeProvider: c.knowledge.provider, modelProvider: this.deps.model.descriptor.provider, modelMode: c.model.mode, authMode: c.auth.mode, meetingsEnabled: !!this.deps.meetings, meetingUploadsEnabled: !!c.meetings?.transcriber, meetingUploadMaxBytes: c.meetings?.transcriber?.maxUploadBytes, meetingBotEnabled: !!c.meetings?.vexa, meetingRecordingsKept: !!c.meetings?.transcriber && !!c.meetings.recordingsDir, meetingProtocolLogo: !!c.meetings?.protocolLogo, meetingDefaults: c.meetings?.defaults };
   }
 }

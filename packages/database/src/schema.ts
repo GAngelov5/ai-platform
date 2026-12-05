@@ -1,4 +1,5 @@
 import { sql } from "drizzle-orm";
+import type { MeetingDetails, MeetingProtocol, TranscriptSegment } from "@platform/contracts";
 import {
   bigserial,
   boolean,
@@ -12,6 +13,7 @@ import {
   text,
   timestamp,
   uniqueIndex,
+  doublePrecision,
   uuid,
 } from "drizzle-orm/pg-core";
 
@@ -518,3 +520,55 @@ export const oauthStates = pgTable("oauth_states", {
   expiresAt: ts("expires_at").notNull(),
   createdAt: ts("created_at").notNull().defaultNow(),
 });
+
+/**
+ * A meeting to transcribe: a notetaker bot sent into a Zoom, Teams or Google Meet meeting (Vexa),
+ * or a recording a person uploaded afterwards (platform "upload", transcribed by the platform's
+ * transcriber service). The person who invited the bot or uploaded the recording owns the record
+ * and is the only one who sees its status and transcript. A link is stored without its query
+ * string, so a passcode never lands in the database; the recording itself is never stored.
+ */
+export const meetingCaptures = pgTable(
+  "meeting_captures",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    customerId: text("customer_id").notNull(),
+    principalId: text("principal_id").notNull(),
+    platform: text("platform").$type<"zoom" | "teams" | "google_meet" | "upload">().notNull(),
+    /**
+     * Vexa's key for the meeting (the meeting number or Teams id), used for status, transcript and stop;
+     * for an upload, the transcriber's job id.
+     */
+    nativeMeetingId: text("native_meeting_id").notNull(),
+    vexaMeetingId: text("vexa_meeting_id"),
+    /** The meeting link; for an upload, the recording's file name. */
+    meetingLink: text("meeting_link").notNull(),
+    language: text("language").$type<"bg" | "en" | "auto">().notNull(),
+    botName: text("bot_name").notNull(),
+    status: text("status").notNull(),
+    error: text("error"),
+    createdAt: ts("created_at").notNull().defaultNow(),
+    updatedAt: ts("updated_at").notNull().defaultNow(),
+    endedAt: ts("ended_at"),
+    /** The final transcript, copied from the notetaker once the meeting ended; the platform's own record from then on. */
+    transcript: jsonb("transcript").$type<TranscriptSegment[]>(),
+    /** The protocol: none | pending | ready | failed (the column kept its first name, "summary"). */
+    protocolStatus: text("summary_status").$type<"none" | "pending" | "ready" | "failed">().notNull().default("none"),
+    /** Unused: the short summary written before protocols replaced it. */
+    legacySummary: jsonb("summary"),
+    protocolError: text("summary_error"),
+    /** What people said about the meeting before the model read it (type, date, agenda, …). */
+    details: jsonb("details").$type<MeetingDetails>(),
+    /** Names given to the numbered voices: {"Говорител 2": "Мария Петрова"}. */
+    speakerNames: jsonb("speaker_names").$type<Record<string, string>>(),
+    /** The protocol in the company's format, as written by the model and corrected by people. */
+    protocol: jsonb("protocol").$type<MeetingProtocol>(),
+    /** Approved: the protocol is locked against changes until someone unlocks it. */
+    approvedAt: ts("approved_at"),
+    approvedBy: text("approved_by"),
+    /** The kept recording's file name in the recordings folder; null when none is kept. */
+    recordingFile: text("recording_file"),
+    durationSeconds: doublePrecision("duration_seconds"),
+  },
+  (t) => [index("meeting_captures_owner_idx").on(t.customerId, t.principalId, t.createdAt)],
+);

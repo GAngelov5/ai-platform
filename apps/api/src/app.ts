@@ -14,6 +14,7 @@ import { KnowledgeController } from "./controllers/knowledge.controller.js";
 import { WorkflowsController } from "./controllers/workflows.controller.js";
 import { AdminController } from "./controllers/admin.controller.js";
 import { ConnectionsController } from "./controllers/connections.controller.js";
+import { MeetingsController } from "./controllers/meetings.controller.js";
 import type { PlatformDeps } from "./deps.js";
 import { PlatformErrorFilter } from "./errors.js";
 import { DEPS } from "./tokens.js";
@@ -26,7 +27,7 @@ class AppModule {
   static register(deps: PlatformDeps): DynamicModule {
     return {
       module: AppModule,
-      controllers: [HealthController, AuthController, KnowledgeController, ConversationsController, ActionsController, WorkflowsController, AdminController, ConnectionsController],
+      controllers: [HealthController, AuthController, KnowledgeController, ConversationsController, ActionsController, WorkflowsController, AdminController, ConnectionsController, MeetingsController],
       providers: [{ provide: DEPS, useValue: deps }],
     };
   }
@@ -40,6 +41,8 @@ export async function createApiApp(deps: PlatformDeps): Promise<INestApplication
   app.set("trust proxy", "loopback, uniquelocal");
   app.disable("x-powered-by");
   app.useBodyParser("json", { limit: "64kb" });
+  // A meeting recording of up to a gigabyte may take a while to upload on a slow line (Node's default is 5 minutes).
+  (app.getHttpServer() as import("node:http").Server).requestTimeout = 60 * 60_000;
   app.setGlobalPrefix("api");
 
   const log = deps.logger;

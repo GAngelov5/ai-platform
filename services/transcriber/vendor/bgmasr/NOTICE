@@ -1,0 +1,18 @@
+bgmasr — Bulgarian speech recognition
+
+This model is built on the audio encoder of google/embeddinggemma-2
+(https://huggingface.co/google/embeddinggemma-2), released by Google under the Apache License 2.0
+(https://www.apache.org/licenses/LICENSE-2.0).
+
+Modifications: encoder layers 0, 1, 2, 3, 10 and 11 were fine-tuned for Bulgarian speech recognition; their changed
+weights are stored in model.safetensors. All other encoder weights are used unchanged and are downloaded from the
+original repository. A new CTC reader and output head were added.
+
+The speaker split (speakers.safetensors) holds encoder layers 0, 1, 2 and 3 fine-tuned for speaker activity
+detection and a new head; it uses the voice embeddings of speechbrain/spkrec-ecapa-voxceleb (Apache License 2.0),
+downloaded from that repository.
+
+The language model (lm/bg_web_5gram.bin) holds n-gram statistics of the Bulgarian web text of HPLT 3.0
+(https://hplt-project.org/; Oepen et al., LREC 2026, arXiv:2511.01066), built with KenLM (https://github.com/kpu/kenlm).
+
+The weights and code in this repository are released under the MIT License (see LICENSE).

@@ -14,6 +14,9 @@ import { createTrackerHttpServer, TrackerStore } from "@platform/mcp-atlas-track
 import { AirtableProvider, airtableTokenResolver, fetchMcpToolPins, ORGANIZATION_OWNER, PersonalConnectionStore } from "@platform/connectors";
 import { FakeAirtableOAuth, FakeGoogle, FakeNotionOAuth } from "@platform/connectors/testing";
 import { randomBytes } from "node:crypto";
+import { mkdtemp, readdir, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import type { Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { buildDeps, createApiApp, createLogger, type PlatformDeps } from "../src/app.js";
@@ -29,8 +32,10 @@ class Client {
     const headers: Record<string, string> = { ...extraHeaders };
     if (this.cookies.size) headers.cookie = [...this.cookies].map(([k, v]) => `${k}=${v}`).join("; ");
     if (method !== "GET" && opts.csrf !== false && this.cookies.has("platform_csrf")) headers["x-csrf-token"] = this.cookies.get("platform_csrf")!;
-    if (body !== undefined) headers["content-type"] = "application/json";
-    const res = await fetch(this.base + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
+    // A Uint8Array is sent as it is (a file upload); anything else as JSON.
+    const raw = body instanceof Uint8Array;
+    if (body !== undefined && !raw) headers["content-type"] = "application/json";
+    const res = await fetch(this.base + path, { method, headers, body: body === undefined ? undefined : raw ? (body as Uint8Array<ArrayBuffer>) : JSON.stringify(body) });
     for (const c of res.headers.getSetCookie()) {
       const [kv] = c.split(";");
       const i = kv!.indexOf("=");
@@ -45,7 +50,7 @@ class Client {
     } catch {
       json = undefined; // e.g. text/event-stream
     }
-    return { status: res.status, text, json };
+    return { status: res.status, text, json, headers: res.headers };
   }
 
   async login(principalId: string) {
@@ -944,5 +949,629 @@ describe("Connect Airtable (organization connection, ADR 0015 addendum)", () => 
     const dana = await new Client(n.base).login("dana");
     expect((await dana.req("DELETE", "/api/connections/airtable")).json).toEqual({ connected: false, revokedAtProvider: false });
     expect(await card(dana)).toMatchObject({ connected: false });
+  });
+});
+
+describe("meeting notetaker (Vexa)", () => {
+  /** A fake Vexa: records requests, answers with a scripted bot lifecycle. */
+  const vexa = {
+    requests: [] as { method: string; path: string; body: any; key: string | undefined }[],
+    status: "joining",
+    segments: [] as any[],
+    nextId: 100,
+    conflict: false,
+  };
+  let server: Server;
+  let n: { app: INestApplication; deps: PlatformDeps; base: string };
+
+  beforeAll(async () => {
+    const { createServer } = await import("node:http");
+    server = createServer(async (req, res) => {
+      let raw = "";
+      for await (const c of req) raw += c;
+      const body = raw ? JSON.parse(raw) : undefined;
+      vexa.requests.push({ method: req.method!, path: req.url!, body, key: req.headers["x-api-key"] as string | undefined });
+      const send = (status: number, json: unknown) => res.writeHead(status, { "content-type": "application/json" }).end(JSON.stringify(json));
+      if (req.method === "POST" && req.url === "/bots") {
+        if (vexa.conflict) return send(409, { detail: "bot already active" });
+        const meet = /^https:\/\/meet\.google\.com\/([a-z-]+)$/.exec(body.meeting_url)?.[1];
+        if (meet) return send(201, { id: vexa.nextId++, platform: "google_meet", native_meeting_id: meet, status: "requested" });
+        const id = /\/j\/(\d+)/.exec(body.meeting_url)?.[1] ?? "0";
+        return send(201, { id: vexa.nextId++, platform: "zoom", native_meeting_id: id, status: "requested" });
+      }
+      if (req.method === "GET" && req.url!.startsWith("/transcripts/by-id/")) {
+        return send(200, { status: vexa.status, start_time: "2026-11-30T10:00:00Z", end_time: vexa.status === "completed" ? "2026-11-30T10:30:00Z" : null, segments: vexa.segments, data: {} });
+      }
+      if (req.method === "DELETE" && req.url!.startsWith("/bots/")) return send(200, { status: "stopping" });
+      send(404, { detail: "Not Found" });
+    });
+    const url = await new Promise<string>((r) => server.listen(0, "127.0.0.1", () => r(`http://127.0.0.1:${(server.address() as AddressInfo).port}`)));
+    n = await boot({ VEXA_API_URL: url, VEXA_API_KEY: "vexa-test-key", MEETING_BOT_NAME: "Notetaker" }, { model: summaryModel, meetingSettleMs: 0 });
+  });
+
+  /** A model that answers with a scripted summary. */
+  const summaryModel = {
+    descriptor: { provider: "test", name: "scripted-summary" },
+    reply: "{}",
+    calls: [] as { system: string; content: string }[],
+    async generate(req: { system: string; messages: { content: string }[] }) {
+      this.calls.push({ system: req.system, content: req.messages[0]!.content });
+      return { text: this.reply, finishReason: "stop", usage: {}, model: this.descriptor };
+    },
+  };
+  const settled = () => Promise.all(n.deps.meetings!.writing);
+
+  afterAll(async () => {
+    await n?.app.close();
+    await n?.deps.connectors.closeAll();
+    server?.close();
+  });
+
+  it("is offered only when configured", async () => {
+    expect((await new Client(base).req("GET", "/api/config/public")).json.meetingsEnabled).toBe(false);
+    expect((await (await as("alice")).req("GET", "/api/meetings")).status).toBe(404);
+    expect((await new Client(n.base).req("GET", "/api/config/public")).json).toMatchObject({ meetingsEnabled: true, meetingBotEnabled: true, meetingUploadsEnabled: false });
+    // The bot alone: recordings can't be uploaded.
+    const alice = await new Client(n.base).login("alice");
+    expect((await alice.req("POST", "/api/meetings/recordings", new Uint8Array(10), { "x-file-name": "a.m4a" })).status).toBe(404);
+  });
+
+  it("refuses links that aren't Zoom or Teams meetings, without calling the notetaker", async () => {
+    const alice = await new Client(n.base).login("alice");
+    const before = vexa.requests.length;
+    for (const meetingUrl of ["https://example.com/j/123", "http://zoom.us/j/123456789", "https://zoom.us/profile", "not a link"]) {
+      const r = await alice.req("POST", "/api/meetings", { meetingUrl });
+      expect(r.status, meetingUrl).toBe(400);
+      expect(r.json.error).toMatch(/^meeting_invalid_link|invalid_request$/);
+    }
+    expect(vexa.requests.length).toBe(before);
+  });
+
+  it("invites the bot with the server's key, keeps the passcode out of storage, and follows it to a transcript", async () => {
+    const alice = await new Client(n.base).login("alice");
+    const invited = await alice.req("POST", "/api/meetings", { meetingUrl: "https://us05web.zoom.us/j/81234567890?pwd=SECRETPASS", language: "bg" });
+    expect(invited.status).toBe(201);
+    expect(invited.json).toMatchObject({ platform: "zoom", status: "requested", botName: "Notetaker", language: "bg", meetingLink: "https://zoom.us/j/81234567890" });
+    const sent = vexa.requests.at(-1)!;
+    expect(sent).toMatchObject({ method: "POST", path: "/bots", key: "vexa-test-key" });
+    expect(sent.body).toEqual({ meeting_url: "https://zoom.us/j/81234567890?pwd=SECRETPASS", bot_name: "Notetaker", recording_enabled: true, language: "bg" });
+
+    vexa.status = "active";
+    vexa.segments = [
+      { segment_id: "s1", speaker: "Galin", text: "Добро утро.", start: 1, end: 2, completed: true },
+      { segment_id: "s2", speaker: "Galin", text: "Да започваме", start: 2.5, end: 4, completed: false },
+      { segment_id: "s2", speaker: "Galin", text: "Да започваме.", start: 2.5, end: 4, completed: true },
+      { segment_id: "s3", speaker: "", text: "Съгласен.", start: 9, end: 10, completed: true },
+    ];
+    const live = await alice.req("GET", `/api/meetings/${invited.json.id}`);
+    expect(live.json.meeting.status).toBe("active");
+    expect(live.json.segments).toEqual([
+      { id: "s1", speaker: "Galin", text: "Добро утро.", start: 1, end: 2, final: true },
+      { id: "s2", speaker: "Galin", text: "Да започваме.", start: 2.5, end: 4, final: true },
+      { id: "s3", speaker: null, text: "Съгласен.", start: 9, end: 10, final: true },
+    ]);
+    expect(vexa.requests.at(-1)!.path).toBe("/transcripts/by-id/100");
+
+    const stopped = await alice.req("POST", `/api/meetings/${invited.json.id}/stop`);
+    expect(stopped.json.status).toBe("stopping");
+    expect(vexa.requests.at(-1)).toMatchObject({ method: "DELETE", path: "/bots/zoom/81234567890" });
+
+    vexa.status = "completed";
+    const done = await alice.req("GET", `/api/meetings/${invited.json.id}`);
+    expect(done.json.meeting).toMatchObject({ status: "completed", endedAt: "2026-11-30T10:30:00.000Z" });
+    const md = await alice.req("GET", `/api/meetings/${invited.json.id}/transcript.md`);
+    expect(md.status).toBe(200);
+    expect(md.text).toContain("**[00:00:01] Galin:** Добро утро. Да започваме.");
+    expect(md.text).toContain("**[00:00:09] Unknown speaker:** Съгласен.");
+    expect(md.text).not.toContain("SECRETPASS");
+
+    const stored = JSON.stringify(await createRepositories(db).meetings.listForOwner("cust_demo", "alice"));
+    expect(stored).not.toContain("SECRETPASS");
+    const audit = await n.deps.admin.audit("cust_demo", { action: "meeting." });
+    expect(audit.map((e: { action: string }) => e.action)).toEqual(expect.arrayContaining(["meeting.bot.requested", "meeting.bot.stopped", "meeting.transcript.downloaded"]));
+    expect(JSON.stringify(audit)).not.toContain("SECRETPASS");
+  });
+
+  it("writes the protocol once the meeting ends, ties its times to the transcript, and lets the owner correct, approve and unlock it", async () => {
+    const alice = await new Client(n.base).login("alice");
+    summaryModel.reply =
+      "```json\n" +
+      JSON.stringify({
+        meeting_type: "Търговска среща",
+        date: "30.11.2026 г.",
+        time: "10:00 ч.",
+        participants: ["Galin", "Maria"],
+        points: [
+          {
+            number: 1,
+            title: "Оферта",
+            summary: "Обсъди се офертата.",
+            items: [
+              { label: "РЕШЕНИЕ", text: "Офертата тръгва тази седмица.", at: "00:00:01" },
+              { label: "ЗАДАЧА", text: "Изпращане на офертата.", at: "00:12:00" },
+              { label: "НЕЩО", text: "Непознат етикет." },
+            ],
+          },
+        ],
+        tasks: [
+          { number: 1, task: "Изпрати офертата", owner: "Maria", deadline: "04.12.2026", point: 1, origin: "от срещата", at: "00:00:09" },
+          { number: 2, task: "Насрочи среща", owner: "—", deadline: "—", point: 7, origin: "от срещата" },
+        ],
+        questions: [{ point: "1", question: "Кой одобрява бюджета?" }],
+      }) +
+      "\n```";
+    vexa.status = "active";
+    vexa.segments = [];
+    const invited = await alice.req("POST", "/api/meetings", { meetingUrl: "https://zoom.us/j/85550001111", language: "bg" });
+    expect(invited.json).toMatchObject({ protocolStatus: "none", hasRecording: false, approvedAt: null });
+    vexa.segments = [
+      { segment_id: "a1", speaker: "Galin", text: "Добро утро.", start: 1, end: 2, completed: true },
+      { segment_id: "a2", speaker: "Maria", text: "Аз ще изпратя офертата в петък.", start: 9, end: 12, completed: true },
+    ];
+    expect((await alice.req("GET", `/api/meetings/${invited.json.id}`)).json.meeting.protocolStatus).toBe("none");
+    // Details people know before the protocol is written; they go to the model.
+    const withDetails = await alice.req("PATCH", `/api/meetings/${invited.json.id}`, { details: { agenda: "1. Оферта", secretary: "Иван Иванов", approver: "Петър Петров" } });
+    expect(withDetails.status).toBe(200);
+    expect(withDetails.json.details).toMatchObject({ agenda: "1. Оферта", secretary: "Иван Иванов", approver: "Петър Петров", meetingType: "" });
+
+    vexa.status = "completed";
+    const ended = await alice.req("GET", `/api/meetings/${invited.json.id}`);
+    expect(ended.json.meeting.protocolStatus).toBe("pending");
+    await settled();
+    const calls = vexa.requests.length;
+    const done = await alice.req("GET", `/api/meetings/${invited.json.id}`);
+    // The transcript is now the platform's own: the notetaker isn't asked again.
+    expect(vexa.requests.length).toBe(calls);
+    expect(done.json.segments.map((s: { text: string }) => s.text)).toEqual(["Добро утро.", "Аз ще изпратя офертата в петък."]);
+    expect(done.json.meeting.protocolStatus).toBe("ready");
+    const protocol = done.json.protocol;
+    expect(protocol).toMatchObject({ meetingType: "Търговска среща", date: "30.11.2026 г.", participants: ["Galin", "Maria"], editedAt: null });
+    // Labels become codes; an unknown label is dropped; a time nobody spoke at is kept without a time.
+    expect(protocol.points[0].items).toEqual([
+      { id: expect.any(String), label: "decision", text: "Офертата тръгва тази седмица.", at: 1 },
+      { id: expect.any(String), label: "task", text: "Изпращане на офертата.", at: null },
+    ]);
+    // "—" means nobody said it; a point that doesn't exist becomes 0.
+    expect(protocol.tasks).toEqual([
+      { id: expect.any(String), task: "Изпрати офертата", owner: "Maria", deadline: "04.12.2026", point: 1, origin: "от срещата", at: 9, done: false },
+      { id: expect.any(String), task: "Насрочи среща", owner: "", deadline: "", point: 0, origin: "от срещата", at: null, done: false },
+    ]);
+    expect(protocol.questions).toEqual([{ id: expect.any(String), point: "1", question: "Кой одобрява бюджета?", status: "open" }]);
+    const call = summaryModel.calls.at(-1)!;
+    expect(call.system).toContain("Ти си опитен протоколчик");
+    expect(call.content).toContain("Дневен ред (от поканата):\n1. Оферта");
+    expect(call.content).toContain("<transcript>\n[00:00:01] Galin: Добро утро.\n[00:00:09] Maria: Аз ще изпратя офертата в петък.\n</transcript>");
+
+    // Open questions block approval.
+    expect((await alice.req("POST", `/api/meetings/${invited.json.id}/approve`)).json.error).toBe("meeting_open_questions");
+    // Corrections: the task is done, the question answered, one more task added.
+    const corrected = {
+      meetingType: protocol.meetingType,
+      date: protocol.date,
+      time: protocol.time,
+      participants: protocol.participants,
+      points: protocol.points,
+      tasks: [{ ...protocol.tasks[0], done: true }, { id: "manual1", task: "Подготви бюджета", owner: "Galin", deadline: "", point: 1, origin: "", at: null, done: false }],
+      questions: [{ ...protocol.questions[0], status: "resolved" }],
+    };
+    const edited = await alice.req("PATCH", `/api/meetings/${invited.json.id}/protocol`, { protocol: corrected });
+    expect(edited.status).toBe(200);
+    expect(edited.json.protocol.tasks).toEqual(corrected.tasks);
+    expect(edited.json.protocol.editedAt).toEqual(expect.any(String));
+    expect(edited.json.protocol.generatedAt).toBe(protocol.generatedAt);
+    const twice = { ...corrected, tasks: [corrected.tasks[0], corrected.tasks[0]] };
+    expect((await alice.req("PATCH", `/api/meetings/${invited.json.id}/protocol`, { protocol: twice })).json.error).toBe("meeting_invalid_protocol");
+    expect((await alice.req("PATCH", `/api/meetings/${invited.json.id}/protocol`, { protocol: { ...corrected, extra: 1 } })).status).toBe(400);
+    // Naming a voice.
+    const named = await alice.req("PATCH", `/api/meetings/${invited.json.id}`, { speakerNames: { Maria: "Мария Петрова" } });
+    expect(named.json.speakerNames).toEqual({ Maria: "Мария Петрова" });
+
+    const md = await alice.req("GET", `/api/meetings/${invited.json.id}/transcript.md?lang=bg`);
+    expect(md.text).toContain("# ПРОТОКОЛ");
+    expect(md.text).toContain("от Търговска среща, 30.11.2026 г., 10:00 ч.");
+    expect(md.text).toContain("## 1. Оферта");
+    expect(md.text).toContain("- **РЕШЕНИЕ:** Офертата тръгва тази седмица. _(00:00:01)_");
+    expect(md.text).toContain("## 2. Отчитане изпълнението на задачите");
+    expect(md.text).toContain("| 1 | Изпрати офертата | Maria | 04.12.2026 |");
+    expect(md.text).toContain("Изготвил: Иван Иванов");
+    expect(md.text).toContain("**[00:00:09] Мария Петрова:** Аз ще изпратя офертата в петък.");
+    const docx = await alice.req("GET", `/api/meetings/${invited.json.id}/protocol.docx`);
+    expect(docx.status).toBe(200);
+    expect(docx.headers.get("content-type")).toContain("wordprocessingml");
+    expect(docx.text.slice(0, 2)).toBe("PK");
+
+    // Approval locks the protocol, its details and speaker names; unlocking opens them again.
+    const approved = await alice.req("POST", `/api/meetings/${invited.json.id}/approve`);
+    expect(approved.status).toBe(200);
+    expect(approved.json.meeting.approvedAt).toEqual(expect.any(String));
+    expect((await alice.req("PATCH", `/api/meetings/${invited.json.id}/protocol`, { protocol: corrected })).json.error).toBe("meeting_protocol_locked");
+    expect((await alice.req("PATCH", `/api/meetings/${invited.json.id}`, { details: { notes: "x" } })).json.error).toBe("meeting_protocol_locked");
+    expect((await alice.req("POST", `/api/meetings/${invited.json.id}/protocol`)).json.error).toBe("meeting_protocol_locked");
+    const unlocked = await alice.req("POST", `/api/meetings/${invited.json.id}/unapprove`);
+    expect(unlocked.json.meeting.approvedAt).toBeNull();
+
+    // Bob can't see or change it.
+    const bob = await new Client(n.base).login("bob");
+    expect((await bob.req("PATCH", `/api/meetings/${invited.json.id}/protocol`, { protocol: corrected })).status).toBe(404);
+    expect((await bob.req("POST", `/api/meetings/${invited.json.id}/protocol`)).status).toBe(404);
+    expect((await bob.req("POST", `/api/meetings/${invited.json.id}/approve`)).status).toBe(404);
+    expect((await bob.req("PATCH", `/api/meetings/${invited.json.id}`, { details: {} })).status).toBe(404);
+    expect((await bob.req("GET", `/api/meetings/${invited.json.id}/protocol.docx`)).status).toBe(404);
+    expect((await bob.req("DELETE", `/api/meetings/${invited.json.id}`)).status).toBe(404);
+
+    // A model that doesn't answer with a protocol: a plain error, and it can be tried again.
+    summaryModel.reply = "Sorry, I can't help with that.";
+    const again = await alice.req("POST", `/api/meetings/${invited.json.id}/protocol`);
+    expect(again.status).toBe(202);
+    expect(again.json.protocolStatus).toBe("pending");
+    await settled();
+    const failed = await alice.req("GET", `/api/meetings/${invited.json.id}`);
+    expect(failed.json).toMatchObject({ meeting: { protocolStatus: "failed" }, protocol: null, protocolError: "The model's answer wasn't a protocol. Try again." });
+    summaryModel.reply = JSON.stringify({ points: [{ title: "Втора версия", summary: "Кратко.", items: [] }], tasks: [] });
+    await alice.req("POST", `/api/meetings/${invited.json.id}/protocol`);
+    await settled();
+    const rewritten = await alice.req("GET", `/api/meetings/${invited.json.id}`);
+    expect(rewritten.json.protocol).toMatchObject({ points: [{ title: "Втора версия" }], tasks: [], editedAt: null });
+    // The voice's name now goes to the model.
+    expect(summaryModel.calls.at(-1)!.content).toContain("[00:00:09] Maria (Мария Петрова): Аз ще изпратя");
+
+    const audit = await n.deps.admin.audit("cust_demo", { action: "meeting." });
+    const actionsLogged = audit.map((e: { action: string }) => e.action);
+    expect(actionsLogged).toEqual(
+      expect.arrayContaining(["meeting.transcript.stored", "meeting.protocol.generated", "meeting.protocol.edited", "meeting.protocol.approved", "meeting.protocol.unapproved", "meeting.details.edited"]),
+    );
+    // The audit log holds counts, never what was said or who was named.
+    expect(JSON.stringify(audit)).not.toContain("офертата");
+    expect(JSON.stringify(audit)).not.toContain("Мария");
+
+    // Deleting removes it.
+    expect((await alice.req("DELETE", `/api/meetings/${invited.json.id}`)).status).toBe(204);
+    expect((await alice.req("GET", `/api/meetings/${invited.json.id}`)).status).toBe(404);
+  });
+
+  it("writes no protocol when nothing was said", async () => {
+    const alice = await new Client(n.base).login("alice");
+    vexa.status = "active";
+    vexa.segments = [];
+    const invited = await alice.req("POST", "/api/meetings", { meetingUrl: "https://zoom.us/j/85550002222" });
+    vexa.status = "completed";
+    const before = summaryModel.calls.length;
+    const done = await alice.req("GET", `/api/meetings/${invited.json.id}`);
+    await settled();
+    expect(done.json).toMatchObject({ meeting: { status: "completed", protocolStatus: "none" }, segments: [], protocol: null });
+    expect(summaryModel.calls.length).toBe(before);
+    expect((await alice.req("POST", `/api/meetings/${invited.json.id}/protocol`)).json.error).toBe("meeting_protocol_not_ready");
+    expect((await alice.req("POST", `/api/meetings/${invited.json.id}/approve`)).json.error).toBe("meeting_protocol_not_ready");
+    expect((await alice.req("POST", `/api/meetings/${invited.json.id}/retranscribe`)).json.error).toBe("meeting_no_recording");
+  });
+
+  it("shows a meeting only to the person who invited the bot", async () => {
+    const alice = await new Client(n.base).login("alice");
+    const [mine] = (await alice.req("GET", "/api/meetings")).json;
+    const bob = await new Client(n.base).login("bob");
+    expect((await bob.req("GET", "/api/meetings")).json).toEqual([]);
+    for (const [m, p] of [["GET", `/api/meetings/${mine.id}`], ["POST", `/api/meetings/${mine.id}/stop`], ["GET", `/api/meetings/${mine.id}/transcript.md`]] as const) {
+      expect((await bob.req(m, p)).status, `${m} ${p}`).toBe(404);
+    }
+  });
+
+  it("says plainly when the notetaker is already in the meeting or unreachable", async () => {
+    const alice = await new Client(n.base).login("alice");
+    vexa.conflict = true;
+    const dup = await alice.req("POST", "/api/meetings", { meetingUrl: "https://teams.microsoft.com/l/meetup-join/19%3ameeting_x%40thread.v2/0?context=%7b%7d" });
+    expect(dup.status).toBe(409);
+    expect(dup.json).toMatchObject({ error: "meeting_already_in_meeting", message: "The notetaker is already in this meeting." });
+    vexa.conflict = false;
+    const down = await boot({ VEXA_API_URL: "http://127.0.0.1:9", VEXA_API_KEY: "k" });
+    try {
+      const r = await (await new Client(down.base).login("alice")).req("POST", "/api/meetings", { meetingUrl: "https://zoom.us/j/81234567890" });
+      expect(r.status).toBe(503);
+      expect(r.json.error).toBe("meeting_unavailable");
+    } finally {
+      await down.app.close();
+      await down.deps.connectors.closeAll();
+    }
+  });
+
+  it("invites the notetaker to a Google Meet meeting and stops it there", async () => {
+    const alice = await new Client(n.base).login("alice");
+    const invited = await alice.req("POST", "/api/meetings", { meetingUrl: "https://meet.google.com/ABC-defg-hij?authuser=1&hs=122", language: "bg" });
+    expect(invited.status).toBe(201);
+    expect(invited.json).toMatchObject({ platform: "google_meet", status: "requested", meetingLink: "https://meet.google.com/abc-defg-hij" });
+    expect(vexa.requests.at(-1)!.body).toMatchObject({ meeting_url: "https://meet.google.com/abc-defg-hij", bot_name: "Notetaker" });
+    expect((await alice.req("POST", `/api/meetings/${invited.json.id}/stop`)).status).toBe(200);
+    expect(vexa.requests.at(-1)).toMatchObject({ method: "DELETE", path: "/bots/google_meet/abc-defg-hij" });
+    const md = await alice.req("GET", `/api/meetings/${invited.json.id}/transcript.md`);
+    expect(md.text ?? JSON.stringify(md.json)).toContain("Google Meet");
+  });
+
+  it("sends Google Meet meetings to the Meet notetaker service when one is configured, and the rest to the main one", async () => {
+    const url = n.deps.config.meetings!.vexa!.vexaUrl;
+    const split = await boot({ VEXA_API_URL: url, VEXA_API_KEY: "vexa-test-key", VEXA_MEET_API_URL: url, VEXA_MEET_API_KEY: "meet-key" });
+    try {
+      const alice = await new Client(split.base).login("alice");
+      vexa.status = "active";
+      const from = vexa.requests.length;
+      const meet = await alice.req("POST", "/api/meetings", { meetingUrl: "https://meet.google.com/klm-nopq-rst" });
+      expect(meet.status).toBe(201);
+      await alice.req("GET", `/api/meetings/${meet.json.id}`);
+      await alice.req("POST", `/api/meetings/${meet.json.id}/stop`);
+      const forMeet = vexa.requests.slice(from);
+      expect(forMeet.map((r) => `${r.method} ${r.path.replace(/\/\d+$/, "/:id")}`)).toEqual(expect.arrayContaining(["POST /bots", "GET /transcripts/by-id/:id", "DELETE /bots/google_meet/klm-nopq-rst"]));
+      expect(new Set(forMeet.map((r) => r.key))).toEqual(new Set(["meet-key"]));
+      await alice.req("POST", "/api/meetings", { meetingUrl: "https://zoom.us/j/81234567891" });
+      expect(vexa.requests.at(-1)).toMatchObject({ method: "POST", path: "/bots", key: "vexa-test-key" });
+    } finally {
+      await split.app.close();
+      await split.deps.connectors.closeAll();
+    }
+  });
+});
+
+describe("uploaded meeting recordings (transcriber)", () => {
+  /** A fake transcriber: records requests and keeps jobs the test moves along. */
+  const tr = {
+    requests: [] as { method: string; path: string; key: string | undefined; bytes: number }[],
+    jobs: new Map<string, any>(),
+    refuse: undefined as { status: number; json: unknown } | undefined,
+    next: 1,
+  };
+  let server: Server;
+  let n: { app: INestApplication; deps: PlatformDeps; base: string };
+  const summaryModel = {
+    descriptor: { provider: "test", name: "scripted-summary" },
+    reply: JSON.stringify({
+      meeting_type: "Среща с клиента",
+      points: [{ number: 1, title: "Предложение", summary: "Обсъди се предложението за клиента.", items: [{ label: "ЗАДАЧА", text: "Подготовка на предложението.", at: "00:00:05" }] }],
+      tasks: [{ number: 1, task: "Подготви предложението", owner: "Мария", deadline: "петък", point: 1, origin: "от срещата", at: "00:00:05" }],
+      questions: [],
+    }),
+    calls: [] as { system: string; content: string }[],
+    async generate(req: { system: string; messages: { content: string }[] }) {
+      this.calls.push({ system: req.system, content: req.messages[0]!.content });
+      return { text: this.reply, finishReason: "stop", usage: {}, model: this.descriptor };
+    },
+  };
+  const settled = () => Promise.all(n.deps.meetings!.writing);
+  const upload = (c: Client, bytes: number, name = "meeting.m4a") =>
+    c.req("POST", "/api/meetings/recordings", new Uint8Array(bytes).map((_, i) => i % 251), { "x-file-name": encodeURIComponent(name) });
+  /** Where kept recordings go. */
+  let recordings: string;
+
+  beforeAll(async () => {
+    const { createServer } = await import("node:http");
+    server = createServer(async (req, res) => {
+      let bytes = 0;
+      for await (const c of req) bytes += (c as Buffer).length;
+      tr.requests.push({ method: req.method!, path: req.url!, key: req.headers.authorization, bytes });
+      const send = (status: number, json: unknown) => res.writeHead(status, { "content-type": "application/json" }).end(JSON.stringify(json));
+      if (req.method === "POST" && req.url === "/v1/jobs") {
+        if (tr.refuse) return send(tr.refuse.status, tr.refuse.json);
+        const job = { id: `job${tr.next++}`, status: "queued", position: 2, audio_s: 600, estimate_s: 240, error: null };
+        tr.jobs.set(job.id, job);
+        return send(202, job);
+      }
+      const id = req.url!.replace("/v1/jobs/", "");
+      const job = tr.jobs.get(id);
+      if (!job) return send(404, { error: "not_found" });
+      if (req.method === "GET") return send(200, job);
+      if (req.method === "DELETE") {
+        tr.jobs.delete(id);
+        return send(200, { id, status: "cancelled" });
+      }
+      send(404, { error: "not_found" });
+    });
+    const url = await new Promise<string>((r) => server.listen(0, "127.0.0.1", () => r(`http://127.0.0.1:${(server.address() as AddressInfo).port}`)));
+    // Under a dot folder, like .local on a developer's machine.
+    recordings = await mkdtemp(join(tmpdir(), ".recordings-"));
+    const logo = join(recordings, "..", `${recordings.split("/").pop()}-logo.png`);
+    await writeFile(logo, Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==", "base64"));
+    n = await boot(
+      {
+        TRANSCRIBER_API_URL: url,
+        TRANSCRIBER_API_KEY: "transcriber-test-key-0123",
+        TRANSCRIBER_MAX_UPLOAD_MB: "1",
+        MEETING_RECORDINGS_DIR: recordings,
+        MEETING_PROTOCOL_LOGO: logo,
+        MEETING_DEFAULT_TYPE: "Търговска среща",
+        MEETING_DEFAULT_APPROVER: "Петър Петров",
+      },
+      { model: summaryModel as never, meetingSettleMs: 0 },
+    );
+  });
+
+  afterAll(async () => {
+    await n?.app.close();
+    await n?.deps.connectors.closeAll();
+    server?.close();
+  });
+
+  it("is offered on its own, without the notetaker bot", async () => {
+    expect((await new Client(n.base).req("GET", "/api/config/public")).json).toMatchObject({
+      meetingsEnabled: true,
+      meetingUploadsEnabled: true,
+      meetingBotEnabled: false,
+      meetingUploadMaxBytes: 1024 * 1024,
+      meetingProtocolLogo: true,
+      meetingDefaults: { meetingType: "Търговска среща", approver: "Петър Петров" },
+    });
+    const alice = await new Client(n.base).login("alice");
+    expect((await alice.req("POST", "/api/meetings", { meetingUrl: "https://zoom.us/j/81234567890" })).status).toBe(404);
+  });
+
+  it("hands the recording to the transcriber and follows it to a transcript with numbered voices and a protocol", async () => {
+    const alice = await new Client(n.base).login("alice");
+    const up = await upload(alice, 1000, "../../Срещи/Среща с клиента.m4a");
+    expect(up.status).toBe(201);
+    expect(up.json).toMatchObject({
+      platform: "upload",
+      status: "transcribing",
+      meetingLink: "Среща с клиента.m4a",
+      language: "bg",
+      progress: { estimateSeconds: 240, queuePosition: 2 },
+      hasRecording: true,
+      durationSeconds: 600,
+    });
+    expect(tr.requests.at(-1)).toEqual({ method: "POST", path: "/v1/jobs", key: "Bearer transcriber-test-key-0123", bytes: 1000 });
+    // A new meeting starts with the configured type and approver.
+    expect((await alice.req("GET", `/api/meetings/${up.json.id}`)).json.details).toMatchObject({ meetingType: "Търговска среща", approver: "Петър Петров" });
+    await alice.req("PATCH", `/api/meetings/${up.json.id}`, { speakerNames: { "Говорител 2": "Мария" } });
+    const jobId = [...tr.jobs.keys()].at(-1)!;
+
+    Object.assign(tr.jobs.get(jobId), { status: "running", position: null, estimate_s: 100 });
+    const running = await alice.req("GET", `/api/meetings/${up.json.id}`);
+    expect(running.json.meeting).toMatchObject({ status: "transcribing", progress: { estimateSeconds: 100, queuePosition: null } });
+    expect(running.json.segments).toEqual([]);
+    expect((await (await new Client(n.base).login("bob")).req("GET", `/api/meetings/${up.json.id}`)).status).toBe(404);
+
+    Object.assign(tr.jobs.get(jobId), {
+      status: "done",
+      result: {
+        audio_s: 600,
+        speakers: 2,
+        segments: [
+          { speaker: 0, start: 1, end: 4, text: "Добър ден. Мария, ще подготвиш ли предложението?" },
+          { speaker: 1, start: 5, end: 8, text: "Да, до петък." },
+        ],
+      },
+    });
+    const done = await alice.req("GET", `/api/meetings/${up.json.id}`);
+    expect(done.json.meeting).toMatchObject({ status: "completed", error: null });
+    expect(done.json.segments).toEqual([
+      { id: "r0", speaker: "Говорител 1", text: "Добър ден. Мария, ще подготвиш ли предложението?", start: 1, end: 4, final: true },
+      { id: "r1", speaker: "Говорител 2", text: "Да, до петък.", start: 5, end: 8, final: true },
+    ]);
+    // The transcriber forgets the transcript once the platform has it.
+    expect(tr.jobs.has(jobId)).toBe(false);
+    expect(tr.requests.at(-1)).toMatchObject({ method: "DELETE", path: `/v1/jobs/${jobId}` });
+
+    await settled();
+    expect(summaryModel.calls.at(-1)!.content).toContain("[00:00:05] Говорител 2 (Мария): Да, до петък.");
+    expect(summaryModel.calls.at(-1)!.content).toContain("Известни говорители:\n- Говорител 2 = Мария");
+    expect(summaryModel.calls.at(-1)!.content).toContain("- Вид: Търговска среща");
+    expect(summaryModel.calls.at(-1)!.system).toContain("НЕ пиши „Говорител N“");
+    const after = await alice.req("GET", `/api/meetings/${up.json.id}`);
+    expect(after.json.protocol.tasks[0]).toMatchObject({ task: "Подготви предложението", owner: "Мария", deadline: "петък", at: 5 });
+    expect(tr.requests.filter((r) => r.path === `/v1/jobs/${jobId}`).at(-1)!.method).toBe("DELETE");
+
+    const md = await alice.req("GET", `/api/meetings/${up.json.id}/transcript.md?lang=bg`);
+    expect(md.text).toContain("- Платформа: Качен запис");
+    expect(md.text).toContain("- Запис: Среща с клиента.m4a");
+    expect(md.text).toContain("**[00:00:05] Мария:** Да, до петък.");
+    expect(md.text).toContain("Утвърдил: Петър Петров");
+  });
+
+  it("keeps the recording for playback and transcribing again until the meeting is deleted", async () => {
+    const alice = await new Client(n.base).login("alice");
+    const up = await upload(alice, 5000, "запис.webm");
+    const file = (await readdir(recordings)).find((f) => f.startsWith(up.json.id));
+    expect(file).toBe(`${up.json.id}.webm`);
+    const firstJob = [...tr.jobs.keys()].at(-1)!;
+
+    // Played back in parts, so people can jump to a moment.
+    const part = await alice.req("GET", `/api/meetings/${up.json.id}/recording`, undefined, { range: "bytes=10-19" });
+    expect(part.status).toBe(206);
+    expect(part.headers.get("content-range")).toBe("bytes 10-19/5000");
+    expect(part.headers.get("content-type")).toContain("webm");
+    const bob = await new Client(n.base).login("bob");
+    expect((await bob.req("GET", `/api/meetings/${up.json.id}/recording`)).status).toBe(404);
+    // Only while transcribing is it not offered again.
+    expect((await alice.req("POST", `/api/meetings/${up.json.id}/retranscribe`)).json.status).toBe("transcribing");
+
+    Object.assign(tr.jobs.get(firstJob), { status: "done", result: { audio_s: 30, speakers: 1, segments: [{ speaker: 0, start: 0, end: 3, text: "Първи опит." }] } });
+    await alice.req("GET", `/api/meetings/${up.json.id}`);
+    await settled();
+    const first = await alice.req("GET", `/api/meetings/${up.json.id}`);
+    expect(first.json.meeting).toMatchObject({ status: "completed", protocolStatus: "ready", durationSeconds: 30 });
+
+    const again = await alice.req("POST", `/api/meetings/${up.json.id}/retranscribe`);
+    expect(again.status).toBe(202);
+    expect(again.json).toMatchObject({ status: "transcribing", protocolStatus: "none" });
+    expect(tr.requests.at(-1)).toMatchObject({ method: "POST", path: "/v1/jobs", bytes: 5000 });
+    const reset = await alice.req("GET", `/api/meetings/${up.json.id}`);
+    expect(reset.json).toMatchObject({ segments: [], protocol: null });
+
+    // The Word protocol carries the logo.
+    Object.assign(tr.jobs.get([...tr.jobs.keys()].at(-1)!), { status: "done", result: { audio_s: 30, speakers: 1, segments: [{ speaker: 0, start: 0, end: 3, text: "Втори опит." }] } });
+    await alice.req("GET", `/api/meetings/${up.json.id}`);
+    await settled();
+    const docx = await alice.req("GET", `/api/meetings/${up.json.id}/protocol.docx`);
+    expect(docx.status).toBe(200);
+    expect(docx.text.slice(0, 2)).toBe("PK");
+    expect(docx.text).toContain("word/media/");
+    const logo = await alice.req("GET", "/api/meetings/protocol-logo");
+    expect(logo.status).toBe(200);
+    expect(logo.headers.get("content-type")).toBe("image/png");
+
+    expect((await bob.req("DELETE", `/api/meetings/${up.json.id}`)).status).toBe(404);
+    expect((await alice.req("DELETE", `/api/meetings/${up.json.id}`)).status).toBe(204);
+    expect((await readdir(recordings)).some((f) => f.startsWith(up.json.id))).toBe(false);
+    expect((await alice.req("GET", `/api/meetings/${up.json.id}/recording`)).status).toBe(404);
+  });
+
+  it("deletes a meeting still being transcribed and cancels the transcription", async () => {
+    const alice = await new Client(n.base).login("alice");
+    const up = await upload(alice, 100);
+    const job = [...tr.jobs.keys()].at(-1)!;
+    expect((await alice.req("DELETE", `/api/meetings/${up.json.id}`)).status).toBe(204);
+    expect(tr.jobs.has(job)).toBe(false);
+    expect((await readdir(recordings)).some((f) => f.startsWith(up.json.id))).toBe(false);
+  });
+
+  it("refuses recordings that are too large or have no sound, and says why", async () => {
+    const alice = await new Client(n.base).login("alice");
+    const before = tr.requests.length;
+    const big = await upload(alice, 2 * 1024 * 1024);
+    expect(big.status).toBe(413);
+    expect(big.json.error).toBe("meeting_too_large");
+    const empty = await upload(alice, 0);
+    expect(empty.status).toBe(422);
+    expect(empty.json.error).toBe("meeting_not_audio");
+    expect(tr.requests.length).toBe(before);
+    const kept = (await readdir(recordings)).length;
+
+    tr.refuse = { status: 422, json: { error: "not_audio", message: "The file has no sound that can be read." } };
+    try {
+      const notAudio = await upload(alice, 100, "notes.pdf");
+      expect(notAudio.status).toBe(422);
+      expect(notAudio.json.error).toBe("meeting_not_audio");
+      tr.refuse = { status: 422, json: { error: "too_long", message: "The recording is longer than 4 hours." } };
+      expect((await upload(alice, 100)).json).toMatchObject({ error: "meeting_too_long", message: "The recording is longer than 4 hours." });
+    } finally {
+      tr.refuse = undefined;
+    }
+    // A refused recording isn't kept.
+    expect((await readdir(recordings)).length).toBe(kept);
+
+    const down = await boot({ TRANSCRIBER_API_URL: "http://127.0.0.1:9", TRANSCRIBER_API_KEY: "transcriber-test-key-0123" });
+    try {
+      const r = await upload(await new Client(down.base).login("alice"), 100);
+      expect(r.status).toBe(503);
+      expect(r.json.error).toBe("meeting_transcriber_unavailable");
+    } finally {
+      await down.app.close();
+      await down.deps.connectors.closeAll();
+    }
+  });
+
+  it("stops a transcription, and reports a lost or failed one in plain words", async () => {
+    const alice = await new Client(n.base).login("alice");
+    const a = await upload(alice, 100);
+    const aJob = [...tr.jobs.keys()].at(-1)!;
+    const stopped = await alice.req("POST", `/api/meetings/${a.json.id}/stop`);
+    expect(stopped.json).toMatchObject({ status: "failed", error: "You stopped the transcription." });
+    expect(tr.jobs.has(aJob)).toBe(false);
+
+    const b = await upload(alice, 100);
+    tr.jobs.clear(); // the transcriber restarted
+    expect((await alice.req("GET", `/api/meetings/${b.json.id}`)).json.meeting).toMatchObject({ status: "failed", error: expect.stringMatching(/restarted/) });
+
+    const c = await upload(alice, 100);
+    Object.assign(tr.jobs.get([...tr.jobs.keys()].at(-1)!), { status: "failed", error: "The recording's sound couldn't be read." });
+    expect((await alice.req("GET", `/api/meetings/${c.json.id}`)).json.meeting).toMatchObject({ status: "failed", error: "The recording's sound couldn't be read." });
+
+    const d = await upload(alice, 100);
+    Object.assign(tr.jobs.get([...tr.jobs.keys()].at(-1)!), { status: "done", result: { audio_s: 60, speakers: 0, segments: [] } });
+    expect((await alice.req("GET", `/api/meetings/${d.json.id}`)).json.meeting).toMatchObject({ status: "failed", error: "No speech was found in the recording." });
   });
 });

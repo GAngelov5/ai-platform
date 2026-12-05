@@ -5,3 +5,5 @@ export * from "./atlas-tracker.js";
 export * from "./calendar.js";
 export * from "./google.js";
 export * from "./oauth.js";
+export * from "./vexa.js";
+export * from "./transcriber.js";

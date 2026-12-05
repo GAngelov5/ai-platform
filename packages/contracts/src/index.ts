@@ -216,6 +216,20 @@ export const PublicConfigSchema = z.strictObject({
   modelMode: z.enum(["local", "hybrid"]).optional(),
   /** "oidc": sign in with the company identity provider; "dev": synthetic test users. */
   authMode: z.enum(["dev", "oidc"]).optional(),
+  /** Meetings can be transcribed (an upload service or a notetaker bot is configured): the Meetings page is offered. */
+  meetingsEnabled: z.boolean().optional(),
+  /** Recordings can be uploaded and transcribed. */
+  meetingUploadsEnabled: z.boolean().optional(),
+  /** The largest recording that may be uploaded, in bytes. */
+  meetingUploadMaxBytes: z.number().int().positive().optional(),
+  /** A notetaker bot (Vexa) can be invited into a live meeting. */
+  meetingBotEnabled: z.boolean().optional(),
+  /** Uploaded recordings are kept (for playback and transcribing again) until their meeting is deleted. */
+  meetingRecordingsKept: z.boolean().optional(),
+  /** Protocols carry the company's logo (served at /api/meetings/protocol-logo). */
+  meetingProtocolLogo: z.boolean().optional(),
+  /** Prefilled on a new meeting: its type and who approves its protocol. */
+  meetingDefaults: z.strictObject({ meetingType: z.string(), approver: z.string() }).optional(),
 });
 export type PublicConfig = z.infer<typeof PublicConfigSchema>;
 
@@ -329,6 +343,173 @@ export const WorkflowKindViewSchema = z.strictObject({
   description: z.string(),
 });
 export type WorkflowKindView = z.infer<typeof WorkflowKindViewSchema>;
+
+// ---------------------------------------------------------------------------
+// Meetings: a recording uploaded after the meeting (transcribed by the platform's transcriber
+// service), or a notetaker bot that joins Zoom, Teams or Google Meet (Vexa)
+// ---------------------------------------------------------------------------
+
+/** Where the transcript comes from: a bot in a Zoom, Teams or Google Meet meeting, or an uploaded recording. */
+export const MEETING_PLATFORMS = ["zoom", "teams", "google_meet", "upload"] as const;
+export const MEETING_LANGUAGES = ["bg", "en", "auto"] as const;
+
+/**
+ * A bot's lifecycle as the notetaker service reports it; an upload goes transcribing -> completed
+ * (or failed).
+ */
+export const MeetingStatusSchema = z.enum(["requested", "joining", "awaiting_admission", "needs_help", "active", "stopping", "transcribing", "completed", "failed"]);
+export type MeetingStatus = z.infer<typeof MeetingStatusSchema>;
+export const TERMINAL_MEETING_STATUSES: readonly MeetingStatus[] = ["completed", "failed"];
+
+export const InviteMeetingBotRequestSchema = z.strictObject({
+  /** The Zoom, Teams or Google Meet join link, as the invitation shows it. */
+  meetingUrl: z.string().trim().min(1).max(2048),
+  language: z.enum(MEETING_LANGUAGES).default("bg"),
+});
+export type InviteMeetingBotRequest = z.infer<typeof InviteMeetingBotRequestSchema>;
+
+export const MeetingViewSchema = z.strictObject({
+  id: z.string(),
+  platform: z.enum(MEETING_PLATFORMS),
+  /** The link without its query string: a passcode is never shown back. For an upload, the file name. */
+  meetingLink: z.string(),
+  language: z.enum(MEETING_LANGUAGES),
+  botName: z.string(),
+  status: MeetingStatusSchema,
+  createdAt: z.iso.datetime(),
+  endedAt: z.iso.datetime().nullable(),
+  /** Why the bot could not join or stopped early, or the recording couldn't be transcribed, in plain words. */
+  error: z.string().nullable(),
+  /** An upload being transcribed: rough seconds left, and how many recordings are ahead in the queue. */
+  progress: z.strictObject({ estimateSeconds: z.number().nullable(), queuePosition: z.number().nullable() }).nullable().optional(),
+  /** The protocol: none yet, being written, ready, or could not be written. */
+  protocolStatus: z.enum(["none", "pending", "ready", "failed"]),
+  /** The recording is kept and can be played back (and transcribed again). */
+  hasRecording: z.boolean(),
+  /** Seconds of recording, once known. */
+  durationSeconds: z.number().nullable(),
+  /** The protocol was approved and is locked against changes. */
+  approvedAt: z.iso.datetime().nullable(),
+});
+export type MeetingView = z.infer<typeof MeetingViewSchema>;
+
+// --- The protocol: the company's meeting minutes, written by the model and checked by people.
+
+/** What a protocol item is; shown as РЕШЕНИЕ, ЗАДАЧА, ВАЖНО, ДАННИ, КАМПАНИЯ, ИНФОРМАЦИЯ in Bulgarian. */
+export const PROTOCOL_LABELS = ["decision", "task", "important", "data", "campaign", "info"] as const;
+export type ProtocolLabel = (typeof PROTOCOL_LABELS)[number];
+
+const protocolId = z.string().min(1).max(64);
+/** Seconds into the recording where it was said, when the model could tie it to a line of the transcript. */
+const protocolAt = z.number().min(0).nullable();
+
+export const ProtocolItemSchema = z.strictObject({ id: protocolId, label: z.enum(PROTOCOL_LABELS), text: z.string().trim().min(1).max(2000), at: protocolAt });
+export type ProtocolItem = z.infer<typeof ProtocolItemSchema>;
+
+/** One numbered point of the agenda: what was discussed, in the protocol's impersonal style, then its items. */
+export const ProtocolPointSchema = z.strictObject({
+  id: protocolId,
+  title: z.string().trim().max(300),
+  summary: z.string().trim().max(5000),
+  items: z.array(ProtocolItemSchema).max(100),
+});
+export type ProtocolPoint = z.infer<typeof ProtocolPointSchema>;
+
+/** A row of "Отчитане изпълнението на задачите". Owner and deadline are "" when nobody said them. */
+export const ProtocolTaskSchema = z.strictObject({
+  id: protocolId,
+  task: z.string().trim().min(1).max(1000),
+  owner: z.string().trim().max(200),
+  deadline: z.string().trim().max(100),
+  /** The point (1-based) the task comes from; 0 when none. */
+  point: z.number().int().min(0).max(100),
+  /** Where the task comes from ("from this meeting", "carried over"); shown on screen only, never printed. */
+  origin: z.string().trim().max(200),
+  at: protocolAt,
+  done: z.boolean(),
+});
+export type ProtocolTask = z.infer<typeof ProtocolTaskSchema>;
+
+/** Something the model wasn't sure of (a number it didn't catch, an unclear owner); answered before approval. */
+export const ProtocolQuestionSchema = z.strictObject({
+  id: protocolId,
+  /** The point it is about, as the model wrote it ("2"), or "". */
+  point: z.string().trim().max(50),
+  question: z.string().trim().min(1).max(1000),
+  status: z.enum(["open", "resolved", "dismissed"]),
+});
+export type ProtocolQuestion = z.infer<typeof ProtocolQuestionSchema>;
+
+const ProtocolBodySchema = z.strictObject({
+  meetingType: z.string().trim().max(200),
+  date: z.string().trim().max(50),
+  time: z.string().trim().max(50),
+  participants: z.array(z.string().trim().min(1).max(200)).max(100),
+  points: z.array(ProtocolPointSchema).max(50),
+  tasks: z.array(ProtocolTaskSchema).max(200),
+  questions: z.array(ProtocolQuestionSchema).max(100),
+});
+
+export const MeetingProtocolSchema = ProtocolBodySchema.extend({
+  generatedAt: z.iso.datetime(),
+  /** Set once a person has changed the protocol; writing it again clears it. */
+  editedAt: z.iso.datetime().nullable(),
+});
+export type MeetingProtocol = z.infer<typeof MeetingProtocolSchema>;
+
+/** A person's corrections: the whole protocol as it now reads. */
+export const UpdateMeetingProtocolRequestSchema = z.strictObject({ protocol: ProtocolBodySchema });
+export type UpdateMeetingProtocolRequest = z.infer<typeof UpdateMeetingProtocolRequestSchema>;
+
+/** What people know about the meeting before the model reads it; every field is optional. */
+export const MeetingDetailsSchema = z.strictObject({
+  meetingType: z.string().trim().max(200).default(""),
+  date: z.string().trim().max(50).default(""),
+  time: z.string().trim().max(50).default(""),
+  /** As people type them: one per line or separated by commas. */
+  participants: z.string().trim().max(3000).default(""),
+  /** The agenda from the invitation; the protocol follows its points. */
+  agenda: z.string().trim().max(5000).default(""),
+  /** Instructions to the model ("Говорител 1 is the sales director"). */
+  notes: z.string().trim().max(2000).default(""),
+  /** Изготвил: who keeps the minutes. */
+  secretary: z.string().trim().max(200).default(""),
+  /** Утвърдил: who approves them. */
+  approver: z.string().trim().max(200).default(""),
+});
+export type MeetingDetails = z.infer<typeof MeetingDetailsSchema>;
+
+/** Changes to the meeting's details and the names of its voices ("Говорител 2" -> "Мария Петрова"). */
+export const UpdateMeetingRequestSchema = z.strictObject({
+  details: MeetingDetailsSchema.partial().optional(),
+  speakerNames: z.record(z.string().min(1).max(100), z.string().trim().max(100)).optional(),
+});
+export type UpdateMeetingRequest = z.infer<typeof UpdateMeetingRequestSchema>;
+
+export const TranscriptSegmentSchema = z.strictObject({
+  id: z.string(),
+  /** Display name in the meeting; null when the speaker could not be told apart. */
+  speaker: z.string().nullable(),
+  text: z.string(),
+  /** Seconds from the start of the recording. */
+  start: z.number(),
+  end: z.number(),
+  /** false: a live draft that may still change. */
+  final: z.boolean(),
+});
+export type TranscriptSegment = z.infer<typeof TranscriptSegmentSchema>;
+
+export const MeetingDetailSchema = z.strictObject({
+  meeting: MeetingViewSchema,
+  details: MeetingDetailsSchema,
+  /** Names people gave the numbered voices, by voice ("Говорител 2": "Мария Петрова"). */
+  speakerNames: z.record(z.string(), z.string()),
+  segments: z.array(TranscriptSegmentSchema),
+  protocol: MeetingProtocolSchema.nullable(),
+  /** Why the protocol could not be written, in plain words. */
+  protocolError: z.string().nullable(),
+});
+export type MeetingDetail = z.infer<typeof MeetingDetailSchema>;
 
 /** Server-sent run events (`text/event-stream`, one JSON object per `data:` line). */
 export const RunEventSchema = z.discriminatedUnion("type", [

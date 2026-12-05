@@ -8,6 +8,7 @@ import {
   passageEmbeddings,
   issuedEvidence,
   liveEvidence,
+  meetingCaptures,
   messages,
   oauthStates,
   personalConnections,
@@ -21,6 +22,8 @@ import {
   type StoredCitation,
   type StoredToolCall,
 } from "./schema.js";
+
+export type MeetingCaptureRow = typeof meetingCaptures.$inferSelect;
 
 export interface LiveEvidenceRecord {
   evidenceId: string;
@@ -552,6 +555,76 @@ export function createRepositories(db: Database) {
             finishedAt: new Date(),
           })
           .where(eq(agentRuns.id, id));
+      },
+    },
+
+    /** Meetings a person uploaded or sent the notetaker bot into; every read is scoped to the owner. */
+    meetings: {
+      async create(row: typeof meetingCaptures.$inferInsert): Promise<MeetingCaptureRow> {
+        const [created] = await db.insert(meetingCaptures).values(row).returning();
+        return created!;
+      },
+      async listForOwner(customerId: string, principalId: string, limit = 50): Promise<MeetingCaptureRow[]> {
+        return db
+          .select()
+          .from(meetingCaptures)
+          .where(and(eq(meetingCaptures.customerId, customerId), eq(meetingCaptures.principalId, principalId)))
+          .orderBy(desc(meetingCaptures.createdAt))
+          .limit(limit);
+      },
+      async getForOwner(customerId: string, principalId: string, id: string): Promise<MeetingCaptureRow | undefined> {
+        if (!/^[0-9a-f-]{36}$/i.test(id)) return undefined;
+        const [row] = await db
+          .select()
+          .from(meetingCaptures)
+          .where(and(eq(meetingCaptures.customerId, customerId), eq(meetingCaptures.principalId, principalId), eq(meetingCaptures.id, id)));
+        return row;
+      },
+      async update(
+        id: string,
+        patch: Partial<
+          Pick<
+            MeetingCaptureRow,
+            | "status"
+            | "error"
+            | "endedAt"
+            | "nativeMeetingId"
+            | "transcript"
+            | "protocolStatus"
+            | "protocol"
+            | "protocolError"
+            | "details"
+            | "speakerNames"
+            | "approvedAt"
+            | "approvedBy"
+            | "recordingFile"
+            | "durationSeconds"
+          >
+        >,
+      ): Promise<MeetingCaptureRow> {
+        const [row] = await db.update(meetingCaptures).set({ ...patch, updatedAt: new Date() }).where(eq(meetingCaptures.id, id)).returning();
+        return row!;
+      },
+      /**
+       * Marks the protocol as being written, only if nobody else has (two polls looking at a
+       * finished meeting start one protocol, not two) and it isn't approved (locked).
+       */
+      async claimProtocol(id: string, from: readonly ("none" | "failed" | "ready")[]): Promise<MeetingCaptureRow | undefined> {
+        const [row] = await db
+          .update(meetingCaptures)
+          .set({ protocolStatus: "pending", protocolError: null, updatedAt: new Date() })
+          .where(and(eq(meetingCaptures.id, id), inArray(meetingCaptures.protocolStatus, [...from]), isNull(meetingCaptures.approvedAt)))
+          .returning();
+        return row;
+      },
+      /** Deletes the meeting record (the owner's only). */
+      async deleteForOwner(customerId: string, principalId: string, id: string): Promise<boolean> {
+        if (!/^[0-9a-f-]{36}$/i.test(id)) return false;
+        const rows = await db
+          .delete(meetingCaptures)
+          .where(and(eq(meetingCaptures.customerId, customerId), eq(meetingCaptures.principalId, principalId), eq(meetingCaptures.id, id)))
+          .returning({ id: meetingCaptures.id });
+        return rows.length > 0;
       },
     },
 

@@ -33,6 +33,7 @@
     "@platform/knowledge": "workspace:*",
     "@platform/security": "workspace:*",
     "@platform/workflows": "workspace:*",
+    "docx": "9.9.0",
     "openid-client": "^6.8.8",
     "pino": "^10.0.0",
     "reflect-metadata": "^0.2.2",

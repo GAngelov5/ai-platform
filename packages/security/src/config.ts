@@ -106,6 +106,33 @@ const EnvSchema = z.object({
   AIRTABLE_ACL_GROUPS: z.string().default("all-staff"),
   /** Optional per-base override, JSON: {"appXXXXXXXXXXXXXX": ["finance-legal"]}. Those bases are readable by these groups instead. */
   AIRTABLE_BASE_ACL_GROUPS: z.string().optional(),
+  // Meeting notetaker (Vexa): a bot that joins Zoom/Teams and transcribes. Off unless both are set.
+  VEXA_API_URL: z.string().url().optional(),
+  VEXA_API_KEY: z.string().min(1).optional(),
+  /**
+   * Optional second Vexa install for Google Meet only, whose bots join signed in to a Google
+   * account (Meet refuses anonymous guests). Teams and Zoom stay on VEXA_API_URL.
+   */
+  VEXA_MEET_API_URL: z.string().url().optional(),
+  VEXA_MEET_API_KEY: z.string().min(1).optional(),
+  /** The name the bot shows in the meeting. */
+  MEETING_BOT_NAME: z.string().min(1).max(100).default("Notetaker"),
+  // Uploaded meeting recordings: the platform's transcriber service (services/transcriber,
+  // Bulgarian speech recognition). Off unless both are set.
+  TRANSCRIBER_API_URL: z.string().url().optional(),
+  TRANSCRIBER_API_KEY: z.string().min(16).optional(),
+  /** The largest recording a person may upload. */
+  TRANSCRIBER_MAX_UPLOAD_MB: z.coerce.number().int().min(1).max(4096).default(1024),
+  /**
+   * Where uploaded recordings are kept (for playback and transcribing again) until their meeting
+   * is deleted. Unset: a recording is deleted as soon as it is transcribed.
+   */
+  MEETING_RECORDINGS_DIR: z.string().min(1).optional(),
+  /** A PNG or JPEG printed at the top of every protocol (the company's logo). */
+  MEETING_PROTOCOL_LOGO: z.string().min(1).optional(),
+  /** Prefilled on a new meeting: its type ("Търговска среща") and who approves the protocol (Утвърдил). */
+  MEETING_DEFAULT_TYPE: z.string().max(200).default(""),
+  MEETING_DEFAULT_APPROVER: z.string().max(200).default(""),
   ACTION_PROPOSAL_TTL_MINUTES: z.coerce.number().int().min(1).max(24 * 60).default(30),
 
   MODEL_MODE: z.enum(["local", "hybrid"]).default("local"),
@@ -170,6 +197,17 @@ export interface PlatformConfig {
     /** Airtable "Connect" (organization connection, admins only). */
     airtable?: { clientId: string; clientSecret: string; redirectUri: string };
     connectionEncryptionKey?: string;
+  };
+  /** Meetings: recordings uploaded for transcription, a notetaker bot (Vexa), or both. */
+  meetings?: {
+    botName: string;
+    /** Uploaded recordings are kept here until their meeting is deleted; unset: not kept. */
+    recordingsDir?: string;
+    /** The company logo printed on protocols (a PNG or JPEG file). */
+    protocolLogo?: string;
+    defaults: { meetingType: string; approver: string };
+    vexa?: { vexaUrl: string; apiKey: string; meet?: { vexaUrl: string; apiKey: string } };
+    transcriber?: { url: string; apiKey: string; maxUploadBytes: number };
   };
   ingestion: {
     sourcesJson?: string;
@@ -346,6 +384,22 @@ export function loadPlatformConfig(
   }
   const notionGroups = e.NOTION_ACL_GROUPS.split(",").map((g) => g.trim()).filter(Boolean);
   if ((e.NOTION_TOKEN || e.NOTION_OAUTH_CLIENT_ID) && notionGroups.length === 0) problems.push("NOTION_ACL_GROUPS must list at least one platform group");
+  if (!!e.VEXA_API_URL !== !!e.VEXA_API_KEY) problems.push("set both VEXA_API_URL and VEXA_API_KEY, or neither");
+  if (prod && e.VEXA_API_URL && new URL(e.VEXA_API_URL).protocol !== "https:" && !isLocalHostname(new URL(e.VEXA_API_URL).hostname)) {
+    problems.push("VEXA_API_URL must use https unless it is on the private network");
+  }
+  if (!!e.TRANSCRIBER_API_URL !== !!e.TRANSCRIBER_API_KEY) problems.push("set both TRANSCRIBER_API_URL and TRANSCRIBER_API_KEY, or neither");
+  for (const [name, v] of [["MEETING_RECORDINGS_DIR", e.MEETING_RECORDINGS_DIR], ["MEETING_PROTOCOL_LOGO", e.MEETING_PROTOCOL_LOGO]] as const) {
+    if (v && !/^([A-Za-z]:)?[\\/]/.test(v)) problems.push(`${name} must be an absolute path`);
+  }
+  if (prod && e.TRANSCRIBER_API_URL && new URL(e.TRANSCRIBER_API_URL).protocol !== "https:" && !isLocalHostname(new URL(e.TRANSCRIBER_API_URL).hostname)) {
+    problems.push("TRANSCRIBER_API_URL must use https unless it is on the private network");
+  }
+  if (!!e.VEXA_MEET_API_URL !== !!e.VEXA_MEET_API_KEY) problems.push("set both VEXA_MEET_API_URL and VEXA_MEET_API_KEY, or neither");
+  if (e.VEXA_MEET_API_URL && !e.VEXA_API_URL) problems.push("VEXA_MEET_API_URL needs VEXA_API_URL as well");
+  if (prod && e.VEXA_MEET_API_URL && new URL(e.VEXA_MEET_API_URL).protocol !== "https:" && !isLocalHostname(new URL(e.VEXA_MEET_API_URL).hostname)) {
+    problems.push("VEXA_MEET_API_URL must use https unless it is on the private network");
+  }
   if (!!e.AIRTABLE_CLIENT_ID !== !!e.AIRTABLE_CLIENT_SECRET) problems.push("set both AIRTABLE_CLIENT_ID and AIRTABLE_CLIENT_SECRET, or neither");
   if (e.AIRTABLE_CLIENT_ID && !e.CONNECTION_ENCRYPTION_KEY) problems.push("CONNECTION_ENCRYPTION_KEY is required for the Airtable connection");
   const airtableGroups = e.AIRTABLE_ACL_GROUPS.split(",").map((g) => g.trim()).filter(Boolean);
@@ -465,6 +519,25 @@ export function loadPlatformConfig(
         : undefined,
       connectionEncryptionKey: e.CONNECTION_ENCRYPTION_KEY,
     },
+    meetings:
+      (e.VEXA_API_URL && e.VEXA_API_KEY) || (e.TRANSCRIBER_API_URL && e.TRANSCRIBER_API_KEY)
+        ? {
+            botName: e.MEETING_BOT_NAME,
+            recordingsDir: e.MEETING_RECORDINGS_DIR,
+            protocolLogo: e.MEETING_PROTOCOL_LOGO,
+            defaults: { meetingType: e.MEETING_DEFAULT_TYPE.trim(), approver: e.MEETING_DEFAULT_APPROVER.trim() },
+            vexa: e.VEXA_API_URL && e.VEXA_API_KEY
+              ? {
+                  vexaUrl: e.VEXA_API_URL,
+                  apiKey: e.VEXA_API_KEY,
+                  meet: e.VEXA_MEET_API_URL && e.VEXA_MEET_API_KEY ? { vexaUrl: e.VEXA_MEET_API_URL, apiKey: e.VEXA_MEET_API_KEY } : undefined,
+                }
+              : undefined,
+            transcriber: e.TRANSCRIBER_API_URL && e.TRANSCRIBER_API_KEY
+              ? { url: e.TRANSCRIBER_API_URL, apiKey: e.TRANSCRIBER_API_KEY, maxUploadBytes: e.TRANSCRIBER_MAX_UPLOAD_MB * 1024 * 1024 }
+              : undefined,
+          }
+        : undefined,
     ingestion: {
       sourcesJson: e.KNOWLEDGE_SOURCES,
       intervalMinutes: e.INGEST_INTERVAL_MINUTES,
