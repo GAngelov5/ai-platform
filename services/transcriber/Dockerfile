@@ -2,7 +2,10 @@
 # Build from the repository root: docker build -t ai-platform/transcriber services/transcriber
 # The model (~3.2 GB with its language model, plus Google's 1.5 GB audio encoder) is downloaded into
 # /models on first start, at a pinned commit; mount a volume there to keep it.
-FROM python:3.12-slim
+# TRANSCRIBER_IMAGE=render builds the variant for Render (render.yaml passes it as a build arg).
+ARG TRANSCRIBER_IMAGE=server
+
+FROM python:3.12-slim AS server
 
 # ffmpeg reads any audio or video format; the rest builds KenLM.
 RUN apt-get update \
@@ -29,3 +32,12 @@ EXPOSE 8090
 HEALTHCHECK --interval=30s --timeout=5s --start-period=600s \
   CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8090/health', timeout=3)"
 CMD ["python", "/app/server.py"]
+
+# ---- Render: model and work folders on the persistent disk at /data ------------------
+# Render mounts the disk owned by root. Start as root, hand /data to the transcriber user, then drop to it.
+FROM server AS render
+USER root
+ENV HF_HOME=/data/hf BGMASR_MODEL_DIR=/data/bgmasr TRANSCRIBER_WORK_DIR=/data/work HOME=/home/transcriber
+CMD ["sh", "-c", "mkdir -p /data/work && chown transcriber: /data /data/work && exec setpriv --reuid=transcriber --regid=transcriber --init-groups --inh-caps=-all --bounding-set=-all python /app/server.py"]
+
+FROM ${TRANSCRIBER_IMAGE}

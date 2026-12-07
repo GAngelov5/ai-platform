@@ -1,4 +1,8 @@
 # Base images are pinned by digest; refresh deliberately (see docs/adr/0001).
+# Which image a build without --target produces. Render cannot pass --target; it passes the
+# service's environment variables as build args instead (render.yaml sets PLATFORM_IMAGE).
+ARG PLATFORM_IMAGE=web
+
 FROM node:24-bookworm-slim@sha256:a5f4366e834695d5f363b920c104953a535d3a9864d1bdf74566a0ebe01daee5 AS base
 ENV PNPM_HOME=/pnpm \
     PATH=/pnpm:$PATH \
@@ -67,3 +71,14 @@ EXPOSE 3000
 HEALTHCHECK --interval=10s --timeout=3s --start-period=15s --retries=6 \
   CMD ["node", "-e", "fetch('http://127.0.0.1:3000/').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
 CMD ["node", "apps/web/server.js"]
+
+# ---- api on Render ----------------------------------------------------------------
+# Render mounts the persistent disk owned by root. Start as root, hand the recordings folder to
+# the node user, then drop to it (infra/docker/render-start.sh).
+FROM api AS api-render
+USER root
+COPY infra/docker/render-start.sh /usr/local/bin/render-start
+CMD ["/usr/local/bin/render-start", "node", "dist/main.js"]
+
+# ---- the image built when no --target is given -------------------------------------
+FROM ${PLATFORM_IMAGE}

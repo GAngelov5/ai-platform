@@ -1,0 +1,180 @@
+# Render Blueprint: the platform as a hosted demo (web app, API, transcriber, PostgreSQL).
+# Setup, the settings to fill in and what is left out: infra/render/README.md.
+#
+# Only platform-proxy has a public URL. It routes /api to the API and the rest to the web app
+# over Render's private network, like the TLS proxy in infra/compose/compose.yaml.
+# All services run in Frankfurt (EU), next to the database.
+
+previews:
+  generation: off
+
+envVarGroups:
+  # One random key, shared by the API and the transcriber.
+  - name: platform-transcriber
+    envVars:
+      - key: TRANSCRIBER_API_KEY
+        generateValue: true
+
+services:
+  - type: web
+    name: platform-proxy
+    runtime: docker
+    region: frankfurt
+    plan: 0.5c-512mb
+    dockerfilePath: ./infra/render/proxy.Dockerfile
+    dockerContext: ./infra/render
+    healthCheckPath: /healthz
+    buildFilter:
+      paths: ["infra/render/**"]
+    envVars:
+      - key: API_HOSTPORT
+        fromService: { name: platform-api, type: pserv, property: hostport }
+      - key: WEB_HOSTPORT
+        fromService: { name: platform-web, type: pserv, property: hostport }
+
+  - type: pserv
+    name: platform-web
+    runtime: docker
+    region: frankfurt
+    plan: 0.5c-512mb
+    dockerfilePath: ./infra/docker/Dockerfile
+    dockerContext: .
+    buildFilter:
+      ignoredPaths: ["docs/**", "services/transcriber/**", "infra/compose/**", "infra/vexa-meet/**", "infra/render/**"]
+    envVars:
+      - key: PLATFORM_IMAGE # build arg: which image of infra/docker/Dockerfile
+        value: web
+      - key: PORT
+        value: "3000"
+
+  - type: pserv
+    name: platform-api
+    runtime: docker
+    region: frankfurt
+    plan: 1c-2g
+    dockerfilePath: ./infra/docker/Dockerfile
+    dockerContext: .
+    buildFilter:
+      ignoredPaths: ["docs/**", "services/transcriber/**", "infra/compose/**", "infra/vexa-meet/**", "infra/render/**"]
+    # Database migrations, before each new version starts.
+    preDeployCommand: /usr/local/bin/render-start node /repo/apps/worker/dist/main.js migrate
+    # Uploaded meeting recordings, kept until their meeting is deleted.
+    disk:
+      name: meeting-recordings
+      mountPath: /data
+      sizeGB: 10
+    envVars:
+      - key: PLATFORM_IMAGE # build arg: the API image that can write to the disk
+        value: api-render
+      - key: API_PORT
+        value: "4000"
+
+      # Deployment. "development": "production" requires a signed licence and a real knowledge
+      # source; this demo keeps the synthetic Atlas documents. Sign-in is still Google only.
+      - key: APP_ENV
+        value: development
+      - key: CUSTOMER_ID
+        value: cust_demo
+      - key: BRAND_NAME
+        value: Company Brain (synthetic demo)
+      - key: POLICY_VERSION
+        value: policy-2026-10-18.1
+      - key: LOG_LEVEL
+        value: info
+      - key: PLATFORM_TIME_ZONE
+        value: Europe/Sofia
+      - key: DATABASE_URL
+        fromDatabase: { name: platform-db, property: connectionString }
+
+      # Sessions. PUBLIC_ORIGIN: platform-proxy's URL, e.g. https://platform-proxy.onrender.com
+      - key: PUBLIC_ORIGIN
+        sync: false
+      - key: COOKIE_SECURE
+        value: "true"
+      - key: SESSION_TTL_MINUTES
+        value: "480"
+
+      # Sign-in with Google (docs/SIGN-IN.md). Register <PUBLIC_ORIGIN>/api/auth/oidc/callback
+      # as a redirect URI of the OAuth client. The demo's synthetic sign-in stays off: the URL is public.
+      - key: AUTH_MODE
+        value: oidc
+      - key: DEV_AUTH_ENABLED
+        value: "false"
+      - key: OIDC_ISSUER
+        value: https://accounts.google.com
+      - key: OIDC_CLIENT_ID
+        sync: false
+      - key: OIDC_CLIENT_SECRET
+        sync: false
+      - key: OIDC_ALLOWED_EMAILS # comma-separated: who may sign in
+        sync: false
+      - key: OIDC_DEFAULT_GROUPS
+        value: all-staff
+      - key: OIDC_GROUP_MAP
+        value: "{}"
+
+      # Knowledge: the synthetic Atlas documents in the image.
+      - key: KNOWLEDGE_PROVIDER
+        value: fixture
+
+      # Model: Gemini (text leaves the platform: synthetic or demo data only).
+      - key: MODEL_MODE
+        value: hybrid
+      - key: MODEL_PROVIDER
+        value: openai-compatible
+      - key: MODEL_BASE_URL
+        value: https://generativelanguage.googleapis.com/v1beta/openai
+      - key: MODEL_NAME
+        value: gemini-3.5-flash-lite
+      - key: MODEL_APPROVED_ENDPOINTS
+        value: https://generativelanguage.googleapis.com
+      - key: MODEL_TIMEOUT_MS
+        value: "120000"
+      - key: MODEL_API_KEY
+        sync: false
+
+      # Meetings: the transcriber over the private network (render-start turns host:port into a URL).
+      - key: TRANSCRIBER_HOSTPORT
+        fromService: { name: platform-transcriber, type: pserv, property: hostport }
+      - fromGroup: platform-transcriber
+      - key: MEETING_RECORDINGS_DIR
+        value: /data/meeting-recordings
+      # Read on use: protocols have no logo until the file is put there (infra/render/README.md).
+      - key: MEETING_PROTOCOL_LOGO
+        value: /data/branding/protocol-logo.png
+      - key: MEETING_DEFAULT_TYPE
+        value: Телеконферентна търговска среща
+      - key: MEETING_DEFAULT_APPROVER
+        value: Търговски директор
+
+  # Bulgarian speech recognition (services/transcriber). CPU only; the model (~4.6 GB) is
+  # downloaded to the disk on the first start, which takes a few minutes.
+  - type: pserv
+    name: platform-transcriber
+    runtime: docker
+    region: frankfurt
+    plan: 4c-8g
+    dockerfilePath: ./services/transcriber/Dockerfile
+    dockerContext: ./services/transcriber
+    buildFilter:
+      paths: ["services/transcriber/**"]
+    disk:
+      name: transcriber-models
+      mountPath: /data
+      sizeGB: 20
+    envVars:
+      - key: TRANSCRIBER_IMAGE # build arg: the image that keeps the model on the disk
+        value: render
+      - key: PORT
+        value: "8090"
+      - fromGroup: platform-transcriber
+
+databases:
+  # PostgreSQL 17 with pgvector (migration 0008 creates the extension).
+  - name: platform-db
+    databaseName: platform
+    user: platform
+    region: frankfurt
+    plan: 0.5c-1g
+    postgresMajorVersion: "17"
+    ipAllowList: [] # private network only
