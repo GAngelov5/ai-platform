@@ -8,12 +8,16 @@ import { api } from "../../lib/api";
 import { DetailsForm } from "./DetailsForm";
 import { buttonClass, clock, dangerClass, inputClass, VOICE_COLORS } from "./ui";
 
-/** Consecutive lines of one speaker read as one paragraph. */
+/**
+ * Consecutive lines of one speaker read as one paragraph. An added transcript without times keeps
+ * its own paragraphs when it names no speakers.
+ */
 export function paragraphs(segments: TranscriptSegment[]) {
   const out: { key: string; speaker: string | null; start: number; end: number; lines: TranscriptSegment[] }[] = [];
   for (const seg of segments) {
     const last = out[out.length - 1];
-    if (last && last.speaker === seg.speaker && seg.start - last.end < 6) {
+    const untimed = !!last && last.end === 0 && seg.end === 0;
+    if (last && last.speaker === seg.speaker && (untimed ? seg.speaker !== null : seg.start - last.end < 6)) {
       last.lines.push(seg);
       last.end = seg.end;
     } else out.push({ key: seg.id, speaker: seg.speaker, start: seg.start, end: seg.end, lines: [seg] });
@@ -49,6 +53,9 @@ export function TranscriptPanel({
   const segments = detail?.segments ?? [];
   const names = detail?.speakerNames ?? {};
   const paras = useMemo(() => paragraphs(segments), [segments]);
+  // An added transcript may have no times, or no speakers.
+  const timed = segments.some((s) => s.end > 0);
+  const named = segments.some((s) => s.speaker);
   const voices = useMemo(() => {
     const talk = new Map<string, number>();
     for (const s of segments) if (s.speaker) talk.set(s.speaker, (talk.get(s.speaker) ?? 0) + Math.max(0, s.end - s.start));
@@ -168,12 +175,15 @@ export function TranscriptPanel({
           ) : (
             paras.map((p) => (
               <div key={p.key} id={`para-${p.key}`} className={`border-b border-line py-2.5 transition-colors last:border-b-0 ${highlight === p.key ? "-mx-2 rounded-lg bg-warn-bg px-2" : ""}`}>
+                {(named || timed) && (
                 <div className="mb-0.5 flex items-baseline gap-2 text-[13px]">
+                  {named && (
                   <span className="flex items-center gap-1.5 font-bold" style={{ color: colorOf(p.speaker) }}>
                     <span className="size-2 rounded-full" style={{ background: colorOf(p.speaker) ?? "currentColor" }} aria-hidden />
                     {nameOf(p.speaker)}
                   </span>
-                  {meeting.hasRecording ? (
+                  )}
+                  {!timed ? null : meeting.hasRecording ? (
                     <button
                       type="button"
                       onClick={() => seek(p.start)}
@@ -186,6 +196,7 @@ export function TranscriptPanel({
                     <span className="text-muted tabular-nums">{clock(p.start)}</span>
                   )}
                 </div>
+                )}
                 <p className="m-0 text-[15px] leading-relaxed text-ink-2">
                   {p.lines.map((l) => (
                     <span key={l.id} className={l.final ? undefined : "text-muted italic"} title={l.final ? undefined : t("meetings.transcript.draft")}>
@@ -215,7 +226,7 @@ export function TranscriptPanel({
                   onChange={(e) => setSpeakerDraft({ ...(speakerDraft ?? names), [voice]: e.target.value })}
                   className={inputClass}
                 />
-                <span className="shrink-0 text-[12px] whitespace-nowrap text-muted">{fmtDuration(seconds)}</span>
+                {timed && <span className="shrink-0 text-[12px] whitespace-nowrap text-muted">{fmtDuration(seconds)}</span>}
               </div>
             ))}
             {speakerDraft && (

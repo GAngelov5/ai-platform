@@ -115,6 +115,11 @@ const EnvSchema = z.object({
    */
   VEXA_MEET_API_URL: z.string().url().optional(),
   VEXA_MEET_API_KEY: z.string().min(1).optional(),
+  /**
+   * The Meetings page without a bot or a transcriber: people add a meeting's transcript (pasted, or a
+   * .txt/.vtt/.srt file) and the platform's model writes the protocol. On anyway when either is set.
+   */
+  MEETINGS_ENABLED: bool.default(false),
   /** The name the bot shows in the meeting. */
   MEETING_BOT_NAME: z.string().min(1).max(100).default("Notetaker"),
   // Uploaded meeting recordings: the platform's transcriber service (services/transcriber,
@@ -520,7 +525,7 @@ export function loadPlatformConfig(
       connectionEncryptionKey: e.CONNECTION_ENCRYPTION_KEY,
     },
     meetings:
-      (e.VEXA_API_URL && e.VEXA_API_KEY) || (e.TRANSCRIBER_API_URL && e.TRANSCRIBER_API_KEY)
+      e.MEETINGS_ENABLED || (e.VEXA_API_URL && e.VEXA_API_KEY) || (e.TRANSCRIBER_API_URL && e.TRANSCRIBER_API_KEY)
         ? {
             botName: e.MEETING_BOT_NAME,
             recordingsDir: e.MEETING_RECORDINGS_DIR,

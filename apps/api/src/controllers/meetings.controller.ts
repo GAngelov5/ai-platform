@@ -21,7 +21,11 @@ import { DEPS } from "../tokens.js";
 
 const tooLarge = (limit: number) => new MeetingBotError("too_large", `The recording is larger than ${Math.round(limit / (1024 * 1024))} MB. Upload the sound only (for example an .m4a or .mp3 file) or a shorter part.`);
 
-/** Meetings: uploaded recordings and the notetaker bot. Every route answers 404 when neither is configured. */
+/** An added transcript's largest size: a day-long meeting's transcript is well under 1 MB. */
+const MAX_TRANSCRIPT_BYTES = 2 * 1024 * 1024;
+const transcriptTooLarge = () => new MeetingBotError("too_large", "The transcript is larger than 2 MB.");
+
+/** Meetings: added transcripts, uploaded recordings and the notetaker bot. Every route answers 404 when meetings are off. */
 @Controller("meetings")
 export class MeetingsController {
   constructor(@Inject(DEPS) private readonly deps: PlatformDeps) {}
@@ -40,6 +44,24 @@ export class MeetingsController {
   @Post()
   invite(@Ctx() ctx: TrustedContext, @Body() body: unknown): Promise<MeetingView> {
     return this.service.invite(ctx, InviteMeetingBotRequestSchema.parse(body));
+  }
+
+  /**
+   * A transcript people add (the request body is its text, UTF-8; a file's name in the
+   * `x-file-name` header, URI-encoded). The protocol is written from it straight away.
+   */
+  @Post("transcripts")
+  async importTranscript(@Ctx() ctx: TrustedContext, @Req() req: Request, @Headers("x-file-name") fileName: string | undefined): Promise<MeetingView> {
+    const service = this.service;
+    if (Number(req.headers["content-length"]) > MAX_TRANSCRIPT_BYTES) throw transcriptTooLarge();
+    const chunks: Buffer[] = [];
+    let bytes = 0;
+    for await (const chunk of req as AsyncIterable<Buffer>) {
+      bytes += chunk.length;
+      if (bytes > MAX_TRANSCRIPT_BYTES) throw transcriptTooLarge();
+      chunks.push(chunk);
+    }
+    return service.importTranscript(ctx, { fileName: recordingName(fileName ?? "transcript"), text: Buffer.concat(chunks).toString("utf8") });
   }
 
   /**

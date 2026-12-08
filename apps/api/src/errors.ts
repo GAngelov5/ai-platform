@@ -45,6 +45,7 @@ export class PlatformErrorFilter implements ExceptionFilter {
         no_recording: 404,
         too_large: 413,
         not_audio: 422,
+        empty_transcript: 422,
         too_long: 422,
         transcriber_unavailable: 503,
       }[err.code];

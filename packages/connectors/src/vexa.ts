@@ -23,7 +23,9 @@ export type MeetingBotErrorCode =
   | "too_large"
   | "not_audio"
   | "too_long"
-  | "transcriber_unavailable";
+  | "transcriber_unavailable"
+  // Added transcripts.
+  | "empty_transcript";
 
 /** A failure the user can act on; `message` is safe to show. */
 export class MeetingBotError extends Error {

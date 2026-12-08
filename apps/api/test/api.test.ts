@@ -1575,3 +1575,87 @@ describe("uploaded meeting recordings (transcriber)", () => {
     expect((await alice.req("GET", `/api/meetings/${d.json.id}`)).json.meeting).toMatchObject({ status: "failed", error: "No speech was found in the recording." });
   });
 });
+
+describe("added meeting transcripts (no bot, no transcriber)", () => {
+  let n: { app: INestApplication; deps: PlatformDeps; base: string };
+  const protocolModel = {
+    descriptor: { provider: "test", name: "scripted-protocol" },
+    reply: JSON.stringify({
+      meeting_type: "Търговска среща",
+      points: [{ number: 1, title: "Бюджет", summary: "Обсъди се бюджетът.", items: [{ label: "РЕШЕНИЕ", text: "Решение: Бюджетът се одобрява.", at: "00:00:05" }] }],
+      tasks: [{ number: 1, task: "Изпрати бюджета", owner: "Мария", deadline: "петък", point: 1, origin: "от срещата", at: "00:00:05" }],
+      questions: [],
+    }),
+    calls: [] as { system: string; content: string }[],
+    async generate(req: { system: string; messages: { content: string }[] }) {
+      this.calls.push({ system: req.system, content: req.messages[0]!.content });
+      return { text: this.reply, finishReason: "stop", usage: {}, model: this.descriptor };
+    },
+  };
+  const settled = () => Promise.all(n.deps.meetings!.writing);
+  const add = (c: Client, text: string, name?: string) =>
+    c.req("POST", "/api/meetings/transcripts", new TextEncoder().encode(text), { "content-type": "text/plain; charset=utf-8", ...(name ? { "x-file-name": encodeURIComponent(name) } : {}) });
+
+  beforeAll(async () => {
+    n = await boot({ MEETINGS_ENABLED: "true", MEETING_DEFAULT_APPROVER: "Търговски директор" }, { model: protocolModel as never, meetingSettleMs: 0 });
+  });
+
+  afterAll(async () => {
+    await n?.app.close();
+    await n?.deps.connectors.closeAll();
+  });
+
+  it("is offered with neither a bot nor a transcriber", async () => {
+    expect((await new Client(n.base).req("GET", "/api/config/public")).json).toMatchObject({ meetingsEnabled: true, meetingUploadsEnabled: false, meetingBotEnabled: false });
+    const alice = await new Client(n.base).login("alice");
+    expect((await alice.req("POST", "/api/meetings/recordings", new Uint8Array(10), { "x-file-name": "a.m4a" })).status).toBe(404);
+  });
+
+  it("writes the protocol from a pasted transcript without times", async () => {
+    const alice = await new Client(n.base).login("alice");
+    const r = await add(alice, "Иван: Добро утро.\nМария: Да започваме с бюджета.\nИван: Одобряваме го.\nМария: Ще го изпратя до петък.", "Среща 08.12.txt");
+    expect(r.status).toBe(201);
+    expect(r.json).toMatchObject({ platform: "transcript", status: "completed", meetingLink: "Среща 08.12.txt", language: "bg", hasRecording: false, durationSeconds: null, protocolStatus: "none" });
+    // The details sent right after are in the protocol: it is written when the meeting is first opened.
+    await alice.req("PATCH", `/api/meetings/${r.json.id}`, { details: { date: "08.12.2026 г.", agenda: "1. Бюджет", approver: "Търговски директор" } });
+    expect((await alice.req("GET", `/api/meetings/${r.json.id}`)).json.meeting.protocolStatus).toBe("pending");
+    await settled();
+    const d = (await alice.req("GET", `/api/meetings/${r.json.id}`)).json;
+    expect(d.segments.map((s: { speaker: string }) => s.speaker)).toEqual(["Иван", "Мария", "Иван", "Мария"]);
+    expect(d.meeting.protocolStatus).toBe("ready");
+    // No times to point back to.
+    expect(d.protocol.points[0].items[0]).toMatchObject({ label: "decision", text: "Бюджетът се одобрява.", at: null });
+    expect(d.protocol.tasks[0]).toMatchObject({ owner: "Мария", at: null });
+    const call = protocolModel.calls.at(-1)!;
+    expect(call.content).toContain("- Дата: 08.12.2026 г.");
+    expect(d.details.approver).toBe("Търговски директор");
+    expect(call.content).toContain("Дневен ред (от поканата):\n1. Бюджет");
+    expect(call.system).toContain("без часове");
+    expect(call.content).toContain("Иван: Добро утро.");
+    expect(call.content).not.toContain("[00:00:00]");
+    const md = await alice.req("GET", `/api/meetings/${r.json.id}/transcript.md?lang=bg`);
+    expect(md.text).toContain("Добавена стенограма");
+    expect(md.text).toContain("**Иван:** Добро утро.");
+  });
+
+  it("keeps the times and voices of a Teams file", async () => {
+    const alice = await new Client(n.base).login("alice");
+    const vtt = "WEBVTT\n\n00:00:01.000 --> 00:00:04.000\n<v Ivan Petrov>Good morning.</v>\n\n00:00:05.000 --> 00:00:09.000\n<v Maria Ivanova>The budget is approved.</v>\n";
+    const r = await add(alice, vtt, "meeting.vtt");
+    expect(r.json).toMatchObject({ language: "en", durationSeconds: 9 });
+    await alice.req("GET", `/api/meetings/${r.json.id}`);
+    await settled();
+    const d = (await alice.req("GET", `/api/meetings/${r.json.id}`)).json;
+    expect(d.segments[1]).toMatchObject({ speaker: "Maria Ivanova", start: 5, end: 9 });
+    expect(d.protocol.points[0].items[0].at).toBe(5);
+    expect(protocolModel.calls.at(-1)!.content).toContain("[00:00:05] Maria Ivanova: The budget is approved.");
+  });
+
+  it("refuses an empty or oversized transcript", async () => {
+    const alice = await new Client(n.base).login("alice");
+    const empty = await add(alice, "  \n\n ");
+    expect(empty.status).toBe(422);
+    expect(empty.json.error).toBe("meeting_empty_transcript");
+    expect((await add(alice, "а".repeat(1_100_000))).status).toBe(413);
+  });
+});

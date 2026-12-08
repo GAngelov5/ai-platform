@@ -534,7 +534,7 @@ export const meetingCaptures = pgTable(
     id: uuid("id").primaryKey().defaultRandom(),
     customerId: text("customer_id").notNull(),
     principalId: text("principal_id").notNull(),
-    platform: text("platform").$type<"zoom" | "teams" | "google_meet" | "upload">().notNull(),
+    platform: text("platform").$type<"zoom" | "teams" | "google_meet" | "upload" | "transcript">().notNull(),
     /**
      * Vexa's key for the meeting (the meeting number or Teams id), used for status, transcript and stop;
      * for an upload, the transcriber's job id.

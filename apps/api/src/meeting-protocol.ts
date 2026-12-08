@@ -99,6 +99,9 @@ const SYSTEM_PROMPT = `Ти си опитен протоколчик в бълг
 - origin: „от срещата“, „пренесена от минала среща“ и т.н.
 - at: часът на реда от транскрипта, където е казано или договорено, копиран точно от началото на реда („чч:мм:сс“).`;
 
+/** An added transcript may have no times (and no speakers): then there is nothing to point back to. */
+const UNTIMED = "\n\nВАЖНО: транскриптът е без часове. Във всички \"at\" пиши null.";
+
 const ENGLISH = "\n\nВАЖНО: срещата е на английски език. Напиши целия протокол (заглавия, обобщения, елементи, задачи и въпроси) на английски; етикетите остават същите.";
 
 /** The details people gave, the agenda, speaker names and the transcript, as the company tool sends them. */
@@ -106,6 +109,10 @@ export function protocolPrompt(input: {
   details: MeetingDetails;
   speakerNames: Record<string, string>;
   turns: TranscriptTurn[];
+  /** The lines carry times (an added transcript may not). */
+  timed?: boolean;
+  /** The lines carry speakers (an added transcript may be plain paragraphs). */
+  named?: boolean;
 }): string {
   const d = input.details;
   const known: [string, string][] = [
@@ -127,7 +134,9 @@ export function protocolPrompt(input: {
   if (names.length) parts.push("", "Известни говорители:", ...names.map(([k, v]) => `- ${k} = ${v.trim()}`));
   const transcript = input.turns.map((t) => {
     const name = input.speakerNames[t.speaker]?.trim();
-    return `[${clock(t.start)}] ${name ? `${t.speaker} (${name})` : t.speaker}: ${t.text.trim()}`;
+    const time = input.timed === false ? "" : `[${clock(t.start)}] `;
+    if (input.named === false) return `${time}${t.text.trim()}`;
+    return `${time}${name ? `${t.speaker} (${name})` : t.speaker}: ${t.text.trim()}`;
   });
   parts.push("", "Транскрипт:", "<transcript>", ...transcript, "</transcript>", "", "Състави протокола като JSON.");
   return parts.join("\n");
@@ -187,12 +196,14 @@ export async function writeMeetingProtocol(input: {
   signal?: AbortSignal;
 }): Promise<MeetingProtocol> {
   const turns = transcriptTurns(input.segments);
+  const timed = input.segments.some((s) => s.end > 0);
+  const named = input.segments.some((s) => s.speaker);
   if (!turns.length) throw new MeetingProtocolError("Nothing was said in this meeting, so there is no protocol to write.");
   let text: string;
   try {
     ({ text } = await input.model.generate({
-      system: SYSTEM_PROMPT + (input.language === "en" ? ENGLISH : ""),
-      messages: [{ role: "user", content: protocolPrompt({ details: input.details, speakerNames: input.speakerNames, turns }) }],
+      system: SYSTEM_PROMPT + (timed ? "" : UNTIMED) + (input.language === "en" ? ENGLISH : ""),
+      messages: [{ role: "user", content: protocolPrompt({ details: input.details, speakerNames: input.speakerNames, turns, timed, named }) }],
       maxOutputTokens: 16_000,
       signal: input.signal,
     }));
@@ -211,7 +222,7 @@ export async function writeMeetingProtocol(input: {
   // A time must be one where someone started speaking (to the second, give or take a little).
   const starts = [...new Set(turns.map((t) => Math.round(t.start)).concat(input.segments.map((s) => Math.round(s.start))))].sort((a, b) => a - b);
   const anchor = (v: unknown): number | null => {
-    const s = fromClock(v);
+    const s = timed ? fromClock(v) : null;
     if (s == null) return null;
     let best: number | undefined;
     for (const x of starts) if (best === undefined || Math.abs(x - s) < Math.abs(best - s)) best = x;
@@ -225,7 +236,10 @@ export async function writeMeetingProtocol(input: {
       const item = RawItem.safeParse(i);
       const label = item.success ? labelOf(item.data.label) : null;
       if (!item.success || !label || !item.data.text.trim()) return [];
-      return [{ id: id(), label, text: cut(item.data.text, 2000), at: anchor(item.data.at) }];
+      // Models sometimes repeat the label in the text ("Решение: …").
+      const text = item.data.text.replace(new RegExp(`^\\s*(${LABEL_TEXT[label].bg}|${LABEL_TEXT[label].en})\\s*[:\\-–—]\\s*`, "iu"), "");
+      if (!text.trim()) return [];
+      return [{ id: id(), label, text: cut(text, 2000), at: anchor(item.data.at) }];
     });
     return [{ id: id(), title: cut(point.data.title, 300), summary: cut(point.data.summary, 5000), items: items.slice(0, 100) }];
   });

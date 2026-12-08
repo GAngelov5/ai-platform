@@ -32,6 +32,14 @@ const BOT_STEPS: MessageKey[] = ["meetings.step.invited", "meetings.step.admitte
 /** Recordings people make of meetings: any audio, and video (only its sound is used). */
 const ACCEPT = "audio/*,video/*,.m4a,.mp3,.wav,.ogg,.oga,.opus,.webm,.mp4,.m4v,.mov,.mkv,.aac,.flac,.amr,.3gp,.wma";
 
+/** Transcripts people add: Teams, Zoom and Meet exports, or any text. */
+const TRANSCRIPT_ACCEPT = ".txt,.vtt,.srt,.md,text/plain,text/vtt";
+/** The API takes transcripts of up to 2 MB. */
+const MAX_TRANSCRIPT_BYTES = 2 * 1024 * 1024;
+
+/** Meetings that were never live: an uploaded recording, or an added transcript. */
+const afterwards = (m: MeetingView) => m.platform === "upload" || m.platform === "transcript";
+
 const sizeText = (bytes: number) =>
   bytes >= 1024 ** 3 && bytes % 1024 ** 3 === 0
     ? `${bytes / 1024 ** 3} GB`
@@ -60,8 +68,10 @@ export default function MeetingsPage() {
   const [tab, setTab] = useState<"protocol" | "transcript">();
   const [focus, setFocus] = useState<{ at: number; n: number }>();
 
-  // A new meeting: a file or a recording made here, and what people know about the meeting.
-  const [source, setSource] = useState<"upload" | "record">("upload");
+  // A new meeting: a file or a recording made here, or its transcript, and what people know about the meeting.
+  const [source, setSource] = useState<"upload" | "record" | "transcript">("upload");
+  const [transcript, setTranscript] = useState<{ text: string; name?: string }>({ text: "" });
+  const transcriptInput = useRef<HTMLInputElement>(null);
   const [file, setFile] = useState<{ file: File; recorded: boolean }>();
   const [recording, setRecording] = useState(false);
   const [recorderKey, setRecorderKey] = useState(0);
@@ -77,6 +87,10 @@ export default function MeetingsPage() {
     [config],
   );
   useEffect(() => setDetails(freshDetails()), [freshDetails]);
+  // Without the transcriber, a transcript is the only way in.
+  useEffect(() => {
+    if (config && !config.meetingUploadsEnabled) setSource("transcript");
+  }, [config]);
 
   useEffect(() => {
     if (me === null) window.location.href = "/";
@@ -108,7 +122,7 @@ export default function MeetingsPage() {
         setDetail(d);
         setMeetings((list) => list?.map((m) => (m.id === d.meeting.id ? d.meeting : m)));
         if (!isTerminal(d.meeting.status) || d.meeting.protocolStatus === "pending") timer = setTimeout(tick, 2500);
-        else if (d.meeting.protocolStatus === "none" && d.meeting.platform !== "upload" && finalChecks++ < 2) timer = setTimeout(tick, 6000);
+        else if (d.meeting.protocolStatus === "none" && !afterwards(d.meeting) && finalChecks++ < 2) timer = setTimeout(tick, 6000);
       } catch (e) {
         if (cancelled) return;
         if (e instanceof ApiRequestError && e.status === 404) return setDetail(undefined);
@@ -174,6 +188,39 @@ export default function MeetingsPage() {
     }
   };
 
+  /** A transcript file is read here, into the text box, so people can check or trim it first. */
+  const pickTranscript = async (f: File | undefined) => {
+    setUploadError(undefined);
+    if (!f) return;
+    if (f.size > MAX_TRANSCRIPT_BYTES) return setUploadError(t("meetings.error.meeting_too_large_transcript"));
+    setTranscript({ text: await f.text(), name: f.name });
+    if (transcriptInput.current) transcriptInput.current.value = "";
+  };
+
+  /** Adds the transcript with the meeting's details; the protocol is written from it straight away. */
+  const addTranscript = async () => {
+    if (!transcript.text.trim() || uploading) return;
+    setUploadError(undefined);
+    const name = transcript.name ?? t("meetings.transcriptTab.pastedName", { date: bgDate() });
+    const body = new File([transcript.text], name, { type: "text/plain" });
+    if (body.size > MAX_TRANSCRIPT_BYTES) return setUploadError(t("meetings.error.meeting_too_large_transcript"));
+    const abort = new AbortController();
+    setUploading({ name, fraction: 0, abort });
+    try {
+      let m = await uploadFile<MeetingView>("/api/meetings/transcripts", body, (fraction) => setUploading((u) => u && { ...u, fraction }), abort.signal);
+      m = (await api<MeetingDetail>(`/api/meetings/${m.id}`, { method: "PATCH", body: { details } }).catch(() => undefined))?.meeting ?? m;
+      setTranscript({ text: "" });
+      setDetails(freshDetails());
+      setMeetings((list) => [m, ...(list ?? []).filter((x) => x.id !== m.id)]);
+      setSelectedId(m.id);
+      setPollKey((k) => k + 1);
+    } catch (err) {
+      if ((err as Error).name !== "AbortError") setUploadError(err instanceof ApiRequestError && err.status === 0 ? t("meetings.upload.failed") : errorText(err));
+    } finally {
+      setUploading(undefined);
+    }
+  };
+
   const invite = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!link.trim()) return;
@@ -234,14 +281,14 @@ export default function MeetingsPage() {
       if (m.protocolStatus === "ready") return t("meetings.badge.draft");
       if (m.protocolStatus === "failed") return t("meetings.badge.protocolFailed");
     }
-    return t((m.platform === "upload" && (m.status === "completed" || m.status === "failed") ? `meetings.upload.status.${m.status}` : `meetings.status.${m.status}`) as MessageKey);
+    return t((afterwards(m) && (m.status === "completed" || m.status === "failed") ? `meetings.upload.status.${m.status}` : `meetings.status.${m.status}`) as MessageKey);
   };
   const badgeOf = (m: MeetingView) =>
     m.status === "completed" && m.protocolStatus === "ready" && !m.approvedAt ? "bg-warn-bg text-warn-ink" : m.status === "completed" && m.protocolStatus === "failed" ? BADGE.failed : BADGE[m.status];
   /** A meeting's title: the recording's file name, or the meeting app. */
-  const titleOf = (m: MeetingView) => (m.platform === "upload" ? m.meetingLink : platformName(m.platform));
+  const titleOf = (m: MeetingView) => (afterwards(m) ? m.meetingLink : platformName(m.platform));
   /** Under the title: where it came from (a recording, or the meeting link). */
-  const sourceOf = (m: MeetingView) => (m.platform === "upload" ? platformName("upload") : m.meetingLink.replace(/^https:\/\//, ""));
+  const sourceOf = (m: MeetingView) => (afterwards(m) ? platformName(m.platform) : m.meetingLink.replace(/^https:\/\//, ""));
   const uploadHint = (m: MeetingView) => {
     if (m.status === "completed") return m.approvedAt ? t("meetings.upload.hint.approved") : t("meetings.upload.hint.completed");
     if (m.status === "failed") return m.hasRecording ? t("meetings.upload.hint.failedKept") : t("meetings.upload.hint.failed");
@@ -257,6 +304,9 @@ export default function MeetingsPage() {
       { step: "meetings.step.protocol" as MessageKey, reached: protocolReady, current: m.protocolStatus === "pending", busy: true, live: false },
       { step: "meetings.step.approved" as MessageKey, reached: !!m.approvedAt, current: m.protocolStatus === "ready" && !m.approvedAt, busy: false, live: false },
     ];
+    if (m.platform === "transcript") {
+      return [{ step: "meetings.step.transcriptAdded" as MessageKey, reached: true, current: false, busy: false, live: false }, ...tail];
+    }
     if (m.platform === "upload") {
       return [
         { step: "meetings.step.uploaded" as MessageKey, reached: m.status !== "failed", current: false, busy: false, live: false },
@@ -276,7 +326,7 @@ export default function MeetingsPage() {
     ];
   };
 
-  const sourceTab = (k: "upload" | "record") => (
+  const sourceTab = (k: "upload" | "record" | "transcript") => (
     <button
       key={k}
       type="button"
@@ -290,7 +340,7 @@ export default function MeetingsPage() {
       }}
       className={`-mb-px min-h-10 cursor-pointer border-0 border-b-2 bg-transparent px-3 text-sm font-semibold disabled:cursor-default disabled:opacity-60 ${source === k ? "border-brand text-brand" : "border-transparent text-muted hover:text-ink"}`}
     >
-      {t(k === "upload" ? "meetings.new.uploadTab" : "meetings.new.recordTab")}
+      {t(k === "upload" ? "meetings.new.uploadTab" : k === "record" ? "meetings.new.recordTab" : "meetings.new.transcriptTab")}
     </button>
   );
 
@@ -305,16 +355,43 @@ export default function MeetingsPage() {
           <p className="mt-1 max-w-[760px] text-muted">{t("meetings.subtitle")}</p>
         </div>
 
-        {config?.meetingUploadsEnabled && (
+        {config?.meetingsEnabled && (
           <section aria-label={t("meetings.new.title")} className="mb-6 rounded-[16px] border border-line bg-surface p-5 print:hidden">
             <h2 className="mb-2 text-[17px] font-bold">{t("meetings.new.title")}</h2>
             <div className="flex flex-wrap items-start gap-6">
               <div className="flex min-w-0 flex-[1_1_380px] flex-col gap-3">
                 <div role="tablist" aria-label={t("meetings.new.title")} className="flex gap-1 border-b border-line">
-                  {sourceTab("upload")}
-                  {sourceTab("record")}
+                  {config.meetingUploadsEnabled && sourceTab("upload")}
+                  {config.meetingUploadsEnabled && sourceTab("record")}
+                  {sourceTab("transcript")}
                 </div>
-                {source === "upload" ? (
+                {source === "transcript" ? (
+                  <div className="flex flex-col gap-2">
+                    <textarea
+                      value={transcript.text}
+                      onChange={(e) => setTranscript((x) => ({ ...x, text: e.target.value }))}
+                      disabled={!!uploading}
+                      rows={10}
+                      aria-label={t("meetings.transcriptTab.label")}
+                      placeholder={t("meetings.transcriptTab.placeholder")}
+                      className="min-h-[200px] w-full resize-y rounded-[12px] border border-line-strong bg-canvas px-3 py-2.5 text-[14px] leading-relaxed text-ink outline-none focus:border-brand"
+                    />
+                    <div className="flex flex-wrap items-center gap-3">
+                      <button type="button" onClick={() => transcriptInput.current?.click()} disabled={!!uploading} className={buttonClass}>
+                        {t("meetings.transcriptTab.choose")}
+                      </button>
+                      {transcript.name && <span className="min-w-0 truncate text-[13px] text-muted">{transcript.name}</span>}
+                      <input
+                        ref={transcriptInput}
+                        type="file"
+                        accept={TRANSCRIPT_ACCEPT}
+                        className="hidden"
+                        aria-label={t("meetings.transcriptTab.choose")}
+                        onChange={(e) => void pickTranscript(e.target.files?.[0])}
+                      />
+                    </div>
+                  </div>
+                ) : source === "upload" ? (
                   <div
                     onDragOver={(e) => {
                       e.preventDefault();
@@ -359,7 +436,9 @@ export default function MeetingsPage() {
                   <Recorder key={recorderKey} onFile={onRecorded} onBusy={setRecording} />
                 )}
                 <p className="m-0 text-[13px] text-muted">
-                  {t(config.meetingRecordingsKept ? "meetings.upload.noteKept" : "meetings.upload.note", { size: sizeText(maxUpload ?? 1024 ** 3) })}
+                  {source === "transcript"
+                    ? t("meetings.transcriptTab.note")
+                    : t(config.meetingRecordingsKept ? "meetings.upload.noteKept" : "meetings.upload.note", { size: sizeText(maxUpload ?? 1024 ** 3) })}
                 </p>
               </div>
 
@@ -372,14 +451,24 @@ export default function MeetingsPage() {
             </div>
 
             <div className="mt-4 flex flex-wrap items-center gap-3 border-t border-line pt-4">
-              <button type="button" onClick={() => void upload()} disabled={!file || !!uploading || recording} className={`${primaryClass} min-h-11 px-5`}>
-                {t("meetings.new.submit")}
-              </button>
+              {source === "transcript" ? (
+                <button type="button" onClick={() => void addTranscript()} disabled={!transcript.text.trim() || !!uploading} className={`${primaryClass} min-h-11 px-5`}>
+                  {t("meetings.transcriptTab.submit")}
+                </button>
+              ) : (
+                <button type="button" onClick={() => void upload()} disabled={!file || !!uploading || recording} className={`${primaryClass} min-h-11 px-5`}>
+                  {t("meetings.new.submit")}
+                </button>
+              )}
               {uploading ? (
                 <div className="flex min-w-0 flex-[1_1_300px] items-center gap-3">
                   <div className="min-w-0 flex-1">
                     <p className="m-0 mb-1 truncate text-sm font-semibold text-ink" role="status">
-                      {uploading.fraction < 1 ? t("meetings.upload.uploading", { name: uploading.name, percent: Math.floor(uploading.fraction * 100) }) : t("meetings.upload.checking")}
+                      {source === "transcript"
+                        ? t("meetings.transcriptTab.adding")
+                        : uploading.fraction < 1
+                          ? t("meetings.upload.uploading", { name: uploading.name, percent: Math.floor(uploading.fraction * 100) })
+                          : t("meetings.upload.checking")}
                     </p>
                     <div role="progressbar" aria-label={uploading.name} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.floor(uploading.fraction * 100)} className="h-2 overflow-hidden rounded-full bg-panel">
                       <div className={`h-full bg-brand transition-[width] ${uploading.fraction >= 1 ? "animate-pulse" : ""}`} style={{ width: `${Math.max(2, uploading.fraction * 100)}%` }} />
@@ -392,7 +481,9 @@ export default function MeetingsPage() {
                   )}
                 </div>
               ) : (
-                <span className="text-[13px] text-muted">{recording ? t("meetings.new.stopFirst") : !file ? t("meetings.new.needFile") : ""}</span>
+                <span className="text-[13px] text-muted">
+                  {source === "transcript" ? (!transcript.text.trim() ? t("meetings.transcriptTab.need") : "") : recording ? t("meetings.new.stopFirst") : !file ? t("meetings.new.needFile") : ""}
+                </span>
               )}
             </div>
             {uploadError && (
@@ -532,7 +623,7 @@ export default function MeetingsPage() {
                     sel.status === "awaiting_admission" ? "border border-warn-line bg-warn-bg font-semibold text-warn-ink" : sel.status === "failed" || sel.status === "needs_help" ? "bg-alert-bg text-alert-ink" : "bg-panel text-ink-2"
                   }`}
                 >
-                  {sel.platform === "upload"
+                  {afterwards(sel)
                     ? uploadHint(sel)
                     : sel.status === "requested" || sel.status === "joining"
                       ? t("meetings.hint.joining")

@@ -21,6 +21,7 @@ import type { MeetingCaptureRow, Repositories } from "@platform/database";
 import { NotFoundOrForbiddenError, type TrustedContext } from "@platform/security";
 import { protocolDocx } from "./meeting-docx.js";
 import { clock, LABEL_TEXT, MeetingProtocolError, transcriptTurns, writeMeetingProtocol } from "./meeting-protocol.js";
+import { parseTranscript } from "./meeting-transcript.js";
 
 const isTerminal = (s: string) => TERMINAL_MEETING_STATUSES.includes(s as MeetingStatus);
 
@@ -29,7 +30,7 @@ const progressOf = (job: TranscriptionJob): MeetingView["progress"] => ({
   queuePosition: job.status === "queued" ? job.position : null,
 });
 
-const PLATFORM_NAMES: Record<Exclude<MeetingView["platform"], "upload">, string> = { zoom: "Zoom", teams: "Microsoft Teams", google_meet: "Google Meet" };
+const PLATFORM_NAMES: Record<Exclude<MeetingView["platform"], "upload" | "transcript">, string> = { zoom: "Zoom", teams: "Microsoft Teams", google_meet: "Google Meet" };
 
 /** How a numbered voice of an uploaded recording is named in the transcript (the recording's language). */
 const VOICE = { bg: "Говорител", en: "Speaker", auto: "Speaker" } as const;
@@ -63,8 +64,11 @@ const LABELS = {
     meeting: "Meeting",
     invited: "Invited",
     uploadedRecording: "Uploaded recording",
+    addedTranscript: "Added transcript",
     recording: "Recording",
+    file: "File",
     uploaded: "Uploaded",
+    added: "Added",
     ended: "Ended",
     participants: "Present at the meeting",
     tasks: "Progress on tasks",
@@ -86,8 +90,11 @@ const LABELS = {
     meeting: "Среща",
     invited: "Поканен",
     uploadedRecording: "Качен запис",
+    addedTranscript: "Добавена стенограма",
     recording: "Запис",
+    file: "Файл",
     uploaded: "Качен",
+    added: "Добавена",
     ended: "Приключила",
     participants: "В настоящата среща взеха участие",
     tasks: "Отчитане изпълнението на задачите",
@@ -120,6 +127,8 @@ export function transcriptMarkdown(
   const L = LABELS[lang];
   const at = (s: number | null) => (s == null ? "" : ` _(${clock(s)})_`);
   const upload = meeting.platform === "upload";
+  const added = meeting.platform === "transcript";
+  const timed = segments.some((s) => s.end > 0);
   const out: string[] = [];
   if (protocol) {
     out.push(`# ${L.title}`, "", `${L.of} ${[protocol.meetingType, protocol.date, protocol.time].filter(Boolean).join(", ")}`.trim(), "");
@@ -144,14 +153,14 @@ export function transcriptMarkdown(
     out.push(`# ${L.transcriptTitle}`, "");
   }
   out.push(
-    `- ${L.platform}: ${meeting.platform === "upload" ? L.uploadedRecording : PLATFORM_NAMES[meeting.platform]}`,
-    `- ${upload ? L.recording : L.meeting}: ${meeting.meetingLink}`,
-    `- ${upload ? L.uploaded : L.invited}: ${meeting.createdAt}`,
+    `- ${L.platform}: ${meeting.platform === "upload" ? L.uploadedRecording : meeting.platform === "transcript" ? L.addedTranscript : PLATFORM_NAMES[meeting.platform]}`,
+    `- ${upload ? L.recording : added ? L.file : L.meeting}: ${meeting.meetingLink}`,
+    `- ${upload ? L.uploaded : added ? L.added : L.invited}: ${meeting.createdAt}`,
   );
   if (meeting.endedAt) out.push(`- ${L.ended}: ${meeting.endedAt}`);
   out.push("");
   const names = extra.speakerNames ?? {};
-  for (const t of transcriptTurns(segments, L.unknown)) out.push(`**[${clock(t.start)}] ${names[t.speaker]?.trim() || t.speaker}:** ${t.text}`, "");
+  for (const t of transcriptTurns(segments, L.unknown)) out.push(`**${timed ? `[${clock(t.start)}] ` : ""}${names[t.speaker]?.trim() || t.speaker}:** ${t.text}`, "");
   return out.join("\n");
 }
 
@@ -159,6 +168,9 @@ export function transcriptMarkdown(
 const SETTLE_MS = 10_000;
 /** A protocol still "being written" after this long was lost (the server restarted); it can be written again. */
 const STALE_PROTOCOL_MS = 10 * 60_000;
+
+/** The most lines kept from an added transcript (a day-long meeting has a few thousand). */
+const MAX_IMPORTED_LINES = 20_000;
 
 const locked = () => new MeetingBotError("protocol_locked", "The protocol is approved. Unlock it to make changes.");
 
@@ -282,6 +294,35 @@ export class MeetingCaptureService {
       if (err instanceof MeetingBotError) await this.audit(ctx, "meeting.recording.uploaded", "error", undefined, { bytes: input.bytes, reason: err.code });
       throw err;
     }
+  }
+
+  /**
+   * A transcript people add themselves (pasted, or a .txt/.vtt/.srt file): kept as the meeting's
+   * transcript. No recording and no transcriber. The protocol is written when the meeting is first
+   * opened, so the details people send right after (date, agenda, participants) are in it.
+   */
+  async importTranscript(ctx: TrustedContext, input: { fileName: string; text: string }): Promise<MeetingView> {
+    const segments = parseTranscript(input.text).slice(0, MAX_IMPORTED_LINES);
+    if (!segments.length) throw new MeetingBotError("empty_transcript", "The transcript is empty.");
+    const cyrillic = (input.text.match(/[\u0400-\u04FF]/g) ?? []).length;
+    const latin = (input.text.match(/[A-Za-z]/g) ?? []).length;
+    const row = await this.deps.repos.meetings.create({
+      customerId: ctx.customerId,
+      principalId: ctx.principalId,
+      platform: "transcript",
+      nativeMeetingId: "",
+      vexaMeetingId: null,
+      meetingLink: input.fileName,
+      language: latin > cyrillic ? "en" : "bg",
+      botName: "",
+      status: "completed",
+      details: MeetingDetailsSchema.parse(this.deps.defaults ?? {}),
+      transcript: segments,
+      endedAt: new Date(),
+      durationSeconds: segments.some((s) => s.end > 0) ? Math.round(Math.max(...segments.map((s) => s.end))) : null,
+    });
+    await this.audit(ctx, "meeting.transcript.imported", "ok", row.id, { chars: input.text.length, lines: segments.length, speakers: new Set(segments.map((s) => s.speaker)).size });
+    return this.toView(row);
   }
 
   /** Protocols being written now (tests wait for them). */

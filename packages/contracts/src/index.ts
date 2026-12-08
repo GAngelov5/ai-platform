@@ -350,7 +350,8 @@ export type WorkflowKindView = z.infer<typeof WorkflowKindViewSchema>;
 // ---------------------------------------------------------------------------
 
 /** Where the transcript comes from: a bot in a Zoom, Teams or Google Meet meeting, or an uploaded recording. */
-export const MEETING_PLATFORMS = ["zoom", "teams", "google_meet", "upload"] as const;
+/** "upload": a recording transcribed by the platform; "transcript": a transcript people added (pasted or a file). */
+export const MEETING_PLATFORMS = ["zoom", "teams", "google_meet", "upload", "transcript"] as const;
 export const MEETING_LANGUAGES = ["bg", "en", "auto"] as const;
 
 /**

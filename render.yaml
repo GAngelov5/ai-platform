@@ -1,4 +1,5 @@
-# Render Blueprint: the platform as a hosted demo (web app, API, transcriber, PostgreSQL).
+# Render Blueprint: the platform as a hosted demo (web app, API, PostgreSQL). Meetings work from
+# transcripts people add; the transcriber for recordings is left out (infra/render/README.md).
 # Setup, the settings to fill in and what is left out: infra/render/README.md.
 #
 # Only platform-proxy has a public URL. It routes /api to the API and the rest to the web app
@@ -7,13 +8,6 @@
 
 previews:
   generation: off
-
-envVarGroups:
-  # One random key, shared by the API and the transcriber.
-  - name: platform-transcriber
-    envVars:
-      - key: TRANSCRIBER_API_KEY
-        generateValue: true
 
 services:
   - type: web
@@ -51,18 +45,18 @@ services:
     name: platform-api
     runtime: docker
     region: frankfurt
-    plan: 1c-2g
+    plan: 0.5c-512mb
     dockerfilePath: ./infra/docker/Dockerfile
     dockerContext: .
     buildFilter:
       ignoredPaths: ["docs/**", "services/transcriber/**", "infra/compose/**", "infra/vexa-meet/**", "infra/render/**"]
     # Database migrations, before each new version starts.
     preDeployCommand: /usr/local/bin/render-start node /repo/apps/worker/dist/main.js migrate
-    # Uploaded meeting recordings, kept until their meeting is deleted.
+    # The protocol logo (and, with the transcriber, kept recordings).
     disk:
-      name: meeting-recordings
+      name: platform-data
       mountPath: /data
-      sizeGB: 10
+      sizeGB: 1
     envVars:
       - key: PLATFORM_IMAGE # build arg: the API image that can write to the disk
         value: api-render
@@ -133,12 +127,9 @@ services:
       - key: MODEL_API_KEY
         sync: false
 
-      # Meetings: the transcriber over the private network (render-start turns host:port into a URL).
-      - key: TRANSCRIBER_HOSTPORT
-        fromService: { name: platform-transcriber, type: pserv, property: hostport }
-      - fromGroup: platform-transcriber
-      - key: MEETING_RECORDINGS_DIR
-        value: /data/meeting-recordings
+      # Meetings from added transcripts; the model writes the protocols.
+      - key: MEETINGS_ENABLED
+        value: "true"
       # Read on use: protocols have no logo until the file is put there (infra/render/README.md).
       - key: MEETING_PROTOCOL_LOGO
         value: /data/branding/protocol-logo.png
@@ -147,34 +138,12 @@ services:
       - key: MEETING_DEFAULT_APPROVER
         value: Търговски директор
 
-  # Bulgarian speech recognition (services/transcriber). CPU only; the model (~4.6 GB) is
-  # downloaded to the disk on the first start, which takes a few minutes.
-  - type: pserv
-    name: platform-transcriber
-    runtime: docker
-    region: frankfurt
-    plan: 4c-8g
-    dockerfilePath: ./services/transcriber/Dockerfile
-    dockerContext: ./services/transcriber
-    buildFilter:
-      paths: ["services/transcriber/**"]
-    disk:
-      name: transcriber-models
-      mountPath: /data
-      sizeGB: 20
-    envVars:
-      - key: TRANSCRIBER_IMAGE # build arg: the image that keeps the model on the disk
-        value: render
-      - key: PORT
-        value: "8090"
-      - fromGroup: platform-transcriber
-
 databases:
   # PostgreSQL 17 with pgvector (migration 0008 creates the extension).
   - name: platform-db
     databaseName: platform
     user: platform
     region: frankfurt
-    plan: 0.5c-1g
+    plan: 0.1c-256mb
     postgresMajorVersion: "17"
     ipAllowList: [] # private network only
