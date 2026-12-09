@@ -5,8 +5,7 @@ Everything runs in Frankfurt.
 
 | Resource | What it is |
 |---|---|
-| `platform-proxy` (web service) | The only public URL. Caddy ([Caddyfile](Caddyfile)) sends `/api` to the API and everything else to the web app. |
-| `platform-web` (private service) | The Next.js app (`infra/docker/Dockerfile`, image `web`). |
+| `platform-web` (web service) | The only public URL: the Next.js app (`infra/docker/Dockerfile`, image `web`). It forwards `/api` to the API over the private network ([`apps/web/app/api/[...path]/route.ts`](../../apps/web/app/api/%5B...path%5D/route.ts)), so the browser sees one site and sign-in cookies stay first-party. |
 | `platform-api` (private service) | The API. It runs migrations before each deploy. A 1 GB disk at `/data` holds the protocol logo. |
 | `platform-db` | PostgreSQL 17 with pgvector, reachable on the private network only. |
 
@@ -20,7 +19,7 @@ Render mounts disks owned by root. The `api-render` image therefore starts as ro
 
 1. **Push this repository to GitHub.**
 2. **Create the Blueprint.** In the Render dashboard choose **New → Blueprint**, pick the repository, and fill in the values it asks for:
-   - `PUBLIC_ORIGIN`: the proxy's URL, normally `https://platform-proxy.onrender.com`. If Render gives the service another address, correct this afterwards under the API's Environment.
+   - `PUBLIC_ORIGIN`: the web app's URL, normally `https://platform-web.onrender.com`. If Render gives the service another address, correct this afterwards under the API's Environment.
    - `OIDC_CLIENT_ID` and `OIDC_CLIENT_SECRET`: a Google OAuth client ([docs/SIGN-IN.md](../../docs/SIGN-IN.md)).
    - `OIDC_ALLOWED_EMAILS`: who may sign in, comma-separated.
    - `MODEL_API_KEY`: the Gemini key.
@@ -38,11 +37,15 @@ Render mounts disks owned by root. The `api-render` image therefore starts as ro
    /usr/local/bin/render-start node /repo/apps/worker/dist/main.js seed
    ```
 
+## Coming from the earlier Blueprint
+
+The first version of `render.yaml` had a Caddy service, `platform-proxy`, in front, and `platform-web` was a private service. Render can't turn a private service into a web service. If you created that Blueprint, delete `platform-proxy` and `platform-web` in the dashboard, then **Sync** the Blueprint: it creates the new public `platform-web`. Then set the API's `PUBLIC_ORIGIN` to the new URL and update the Google redirect URI to match.
+
 ## Good to know
 
 - **Settings are synthetic-demo settings.** `APP_ENV` is `development` because production needs a signed licence and a real knowledge source. Sign-in is Google only, since the synthetic identities would be open to anyone with the URL.
 - **Data leaves the platform.** Transcripts and protocols stay on Render. Protocol writing sends the transcript to Gemini.
-- **Plans are the smallest paid ones.** That's 0.5 CPU and 512 MB for each service, and 256 MB for the database. If the API runs out of memory, raise `platform-api` to `1c-2g`.
+- **Plans are the smallest paid ones.** That's 0.5 CPU and 512 MB for each of the two services, and 256 MB for the database. If the API runs out of memory, raise `platform-api` to `1c-2g`.
 - **Brief downtime on deploys.** The API has a disk, so Render stops the old instance before starting the new one.
 - **What's left out:**
   - The transcriber.

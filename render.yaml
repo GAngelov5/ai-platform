@@ -2,37 +2,22 @@
 # transcripts people add; the transcriber for recordings is left out (infra/render/README.md).
 # Setup, the settings to fill in and what is left out: infra/render/README.md.
 #
-# Only platform-proxy has a public URL. It routes /api to the API and the rest to the web app
-# over Render's private network, like the TLS proxy in infra/compose/compose.yaml.
-# All services run in Frankfurt (EU), next to the database.
+# Only platform-web has a public URL. It forwards /api to the API over Render's private network
+# (apps/web/app/api/[...path]/route.ts), so the browser sees one site. The API and the database
+# have no public address. All services run in Frankfurt (EU), next to the database.
 
 previews:
   generation: off
 
 services:
   - type: web
-    name: platform-proxy
-    runtime: docker
-    region: frankfurt
-    plan: 0.5c-512mb
-    dockerfilePath: ./infra/render/proxy.Dockerfile
-    dockerContext: ./infra/render
-    healthCheckPath: /healthz
-    buildFilter:
-      paths: ["infra/render/**"]
-    envVars:
-      - key: API_HOSTPORT
-        fromService: { name: platform-api, type: pserv, property: hostport }
-      - key: WEB_HOSTPORT
-        fromService: { name: platform-web, type: pserv, property: hostport }
-
-  - type: pserv
     name: platform-web
     runtime: docker
     region: frankfurt
     plan: 0.5c-512mb
     dockerfilePath: ./infra/docker/Dockerfile
     dockerContext: .
+    healthCheckPath: /
     buildFilter:
       ignoredPaths: ["docs/**", "services/transcriber/**", "infra/compose/**", "infra/vexa-meet/**", "infra/render/**"]
     envVars:
@@ -40,6 +25,8 @@ services:
         value: web
       - key: PORT
         value: "3000"
+      - key: API_HOSTPORT # where /api is forwarded
+        fromService: { name: platform-api, type: pserv, property: hostport }
 
   - type: pserv
     name: platform-api
@@ -80,7 +67,7 @@ services:
       - key: DATABASE_URL
         fromDatabase: { name: platform-db, property: connectionString }
 
-      # Sessions. PUBLIC_ORIGIN: platform-proxy's URL, e.g. https://platform-proxy.onrender.com
+      # Sessions. PUBLIC_ORIGIN: platform-web's URL, e.g. https://platform-web.onrender.com
       - key: PUBLIC_ORIGIN
         sync: false
       - key: COOKIE_SECURE
