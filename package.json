@@ -10,6 +10,8 @@
     "build": "turbo run build",
     "dev": "turbo run dev --filter=@platform/api --filter=@platform/web",
     "typecheck": "turbo run typecheck",
+    "lint": "oxlint",
+    "lint:changed": "node scripts/lint-changed.mjs",
     "test": "turbo run test",
     "db:migrate": "pnpm --filter @platform/worker run cli migrate",
     "db:seed": "pnpm --filter @platform/worker run cli seed",
@@ -20,8 +22,11 @@
     "dev:https": "node scripts/dev-https.mjs"
   },
   "devDependencies": {
+    "@cloudflare/oxlint-config": "0.2.0",
     "docx": "9.9.0",
+    "oxlint": "1.95.0",
     "pdf-lib": "1.17.1",
+    "tsrs": "7.1.0-beta.tsrs5",
     "turbo": "^2.11.7",
     "typescript": "^7.0.2"
   }
