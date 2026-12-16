@@ -12,7 +12,10 @@ import {
 } from "@platform/contracts";
 import { useT } from "@platform/ui";
 import { api } from "../../lib/api";
+import { MeetingDetailsBox } from "./MeetingDetailsBox";
 import { buttonClass, clock, dangerClass, inputClass, newId, primaryClass, textareaClass } from "./ui";
+
+const detailsBox = "flex flex-col gap-2 rounded-xl border border-line bg-surface px-4 py-3";
 
 type Body = UpdateMeetingProtocolRequest["protocol"];
 
@@ -173,6 +176,7 @@ export function ProtocolPanel({
           </button>
         )}
         {error && <p className="m-0 text-sm text-danger">{error}</p>}
+        <MeetingDetailsBox key={meeting.id} meeting={meeting} details={details} onDetail={onDetail} errorText={errorText} className={`${detailsBox} self-stretch`} />
       </div>
     );
   }
@@ -412,7 +416,7 @@ export function ProtocolPanel({
     </article>
   );
 
-  const box = "flex flex-col gap-2 rounded-xl border border-line bg-surface px-4 py-3";
+  const box = detailsBox;
   return (
     <div className="flex flex-wrap items-start gap-4">
       <div className="min-w-0 flex-[999_1_520px]">
@@ -462,6 +466,8 @@ export function ProtocolPanel({
             </p>
           )}
         </section>
+
+        <MeetingDetailsBox key={meeting.id} meeting={meeting} details={details} onDetail={onDetail} errorText={errorText} className={box} />
 
         {p.questions.length > 0 && (
           <section className={`${box} ${open.length ? "border-warn-line bg-warn-bg" : ""}`} aria-label={t("meetings.protocol.questionsTitle")}>

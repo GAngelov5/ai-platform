@@ -1160,6 +1160,23 @@ export function translateMaybe(lang: Lang, key: string, fallback: string): strin
 
 export const localeOf = (lang: Lang) => (lang === "bg" ? "bg-BG" : "en-GB");
 
+const pad = (n: number) => String(n).padStart(2, "0");
+const parse = (iso?: string | null): Date | null => {
+  const d = iso ? new Date(iso) : null;
+  return d && !Number.isNaN(d.getTime()) ? d : null;
+};
+const day = (d: Date) => `${pad(d.getDate())}.${pad(d.getMonth() + 1)}.${d.getFullYear()}`;
+/** A date as the company writes it in every language: "04.12.2026" (local time). */
+export const formatDate = (iso?: string | null): string => {
+  const d = parse(iso);
+  return d ? day(d) : "—";
+};
+/** A date and time: "04.12.2026, 09:05" (local time). */
+export const formatDateTime = (iso?: string | null): string => {
+  const d = parse(iso);
+  return d ? `${day(d)}, ${pad(d.getHours())}:${pad(d.getMinutes())}` : "—";
+};
+
 const STORAGE_KEY = "platform.lang";
 
 interface I18n {
@@ -1168,7 +1185,7 @@ interface I18n {
   t: Translate;
   /** Translates a key built at runtime, with a fallback when it doesn't exist. */
   tm: (key: string, fallback: string) => string;
-  /** Short date and time in the UI language. */
+  /** Date and time, "04.12.2026, 09:05", in every language. */
   when: (iso?: string | null) => string;
 }
 
@@ -1177,7 +1194,7 @@ const I18nContext = createContext<I18n>({
   setLang: () => {},
   t: (k, v) => translate("en", k, v),
   tm: (k, f) => translateMaybe("en", k, f),
-  when: (iso) => (iso ? new Date(iso).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "—"),
+  when: formatDateTime,
 });
 
 /** UI language: the saved choice, otherwise the browser's language (Bulgarian or English). */
@@ -1210,7 +1227,7 @@ export function I18nProvider({ children }: { children: ReactNode }) {
       setLang,
       t: (k, v) => translate(lang, k, v),
       tm: (k, f) => translateMaybe(lang, k, f),
-      when: (iso) => (iso ? new Date(iso).toLocaleString(localeOf(lang), { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "—"),
+      when: formatDateTime,
     }),
     [lang, setLang],
   );

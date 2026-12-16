@@ -241,7 +241,7 @@ describe("AgentRuntime (context router)", () => {
     expect(() => (def.capabilities as string[]).push("email.send")).toThrow();
   });
 
-  it("extractCitations keeps only known ids; stripReasoning drops <think> blocks", () => {
+  it("extractCitations keeps only known ids; stripReasoning drops <think> and <thought> blocks", () => {
     const e = ev("a", "x");
     const issued = new Map([[e.evidenceId, { kind: "document" as const, evidenceId: e.evidenceId, documentId: "d", chunkId: "d#1", title: "t", version: "v", indexedAt: e.indexedAt, excerpt: "x" }]]);
     const r = extractCitations(`A [[${e.evidenceId}]] B [[ev_other123456]]`, issued);
@@ -259,6 +259,8 @@ describe("AgentRuntime (context router)", () => {
     expect(extractCitations("X [not a citation] and [1]", issued)).toMatchObject({ text: "X [not a citation] and [1]", citations: [] });
     expect(stripReasoning("<think>secret plan</think>\nAnswer")).toBe("Answer");
     expect(stripReasoning("leaked reasoning</think>Answer")).toBe("Answer");
+    expect(stripReasoning('<thought>Draft: {"ok": false}</thought>```json\n{"ok": true}\n```')).toBe('```json\n{"ok": true}\n```');
+    expect(stripReasoning("leaked reasoning</thought>Answer")).toBe("Answer");
   });
 });
 

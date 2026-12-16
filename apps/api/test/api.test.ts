@@ -1094,7 +1094,7 @@ describe("meeting notetaker (Vexa)", () => {
           },
         ],
         tasks: [
-          { number: 1, task: "Изпрати офертата", owner: "Maria", deadline: "04.12.2026", point: 1, origin: "от срещата", at: "00:00:09" },
+          { number: 1, task: "Изпрати офертата", owner: "Maria", deadline: "4.12.2026 г.", point: 1, origin: "от срещата", at: "00:00:09" },
           { number: 2, task: "Насрочи среща", owner: "—", deadline: "—", point: 7, origin: "от срещата" },
         ],
         questions: [{ point: "1", question: "Кой одобрява бюджета?" }],
@@ -1125,7 +1125,7 @@ describe("meeting notetaker (Vexa)", () => {
     expect(done.json.segments.map((s: { text: string }) => s.text)).toEqual(["Добро утро.", "Аз ще изпратя офертата в петък."]);
     expect(done.json.meeting.protocolStatus).toBe("ready");
     const protocol = done.json.protocol;
-    expect(protocol).toMatchObject({ meetingType: "Търговска среща", date: "30.11.2026 г.", participants: ["Galin", "Maria"], editedAt: null });
+    expect(protocol).toMatchObject({ meetingType: "Търговска среща", date: "30.11.2026", participants: ["Galin", "Maria"], editedAt: null });
     // Labels become codes; an unknown label is dropped; a time nobody spoke at is kept without a time.
     expect(protocol.points[0].items).toEqual([
       { id: expect.any(String), label: "decision", text: "Офертата тръгва тази седмица.", at: 1 },
@@ -1168,7 +1168,7 @@ describe("meeting notetaker (Vexa)", () => {
 
     const md = await alice.req("GET", `/api/meetings/${invited.json.id}/transcript.md?lang=bg`);
     expect(md.text).toContain("# ПРОТОКОЛ");
-    expect(md.text).toContain("от Търговска среща, 30.11.2026 г., 10:00 ч.");
+    expect(md.text).toContain("от Търговска среща, 30.11.2026, 10:00 ч.");
     expect(md.text).toContain("## 1. Оферта");
     expect(md.text).toContain("- **РЕШЕНИЕ:** Офертата тръгва тази седмица. _(00:00:01)_");
     expect(md.text).toContain("## 2. Отчитане изпълнението на задачите");

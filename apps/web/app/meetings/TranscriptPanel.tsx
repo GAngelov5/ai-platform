@@ -2,10 +2,9 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { isTerminalMeeting } from "./status";
-import type { MeetingDetail, MeetingDetails, MeetingView, TranscriptSegment } from "@platform/contracts";
+import type { MeetingDetail, MeetingView, TranscriptSegment } from "@platform/contracts";
 import { useT } from "@platform/ui";
 import { api } from "../../lib/api";
-import { DetailsForm } from "./DetailsForm";
 import { buttonClass, clock, dangerClass, inputClass, VOICE_COLORS } from "./ui";
 
 /**
@@ -29,7 +28,8 @@ const fmtDuration = (s: number) => (s >= 3600 ? `${Math.floor(s / 3600)}:${Strin
 
 /**
  * The transcript, with the recording to listen to (click a time to hear that moment), the names
- * of the voices, the meeting's details, and transcribing again or deleting the meeting.
+ * of the voices, and transcribing again or deleting the meeting. The meeting's details are on the
+ * protocol's side.
  */
 export function TranscriptPanel({
   detail,
@@ -69,7 +69,6 @@ export function TranscriptPanel({
   const stick = useRef(true);
   const [highlight, setHighlight] = useState<string>();
   const [speakerDraft, setSpeakerDraft] = useState<Record<string, string>>();
-  const [detailsDraft, setDetailsDraft] = useState<MeetingDetails>();
   const [busy, setBusy] = useState<string>();
   const [error, setError] = useState<string>();
   const [saved, setSaved] = useState<string>();
@@ -77,7 +76,6 @@ export function TranscriptPanel({
 
   useEffect(() => {
     setSpeakerDraft(undefined);
-    setDetailsDraft(undefined);
     setError(undefined);
     stick.current = true;
   }, [meeting.id]);
@@ -129,12 +127,6 @@ export function TranscriptPanel({
       onDetail(await api<MeetingDetail>(`/api/meetings/${meeting.id}`, { method: "PATCH", body: { speakerNames: speakerDraft } }));
       setSpeakerDraft(undefined);
       flash("speakers");
-    });
-  const saveDetails = () =>
-    run("details", async () => {
-      onDetail(await api<MeetingDetail>(`/api/meetings/${meeting.id}`, { method: "PATCH", body: { details: detailsDraft } }));
-      setDetailsDraft(undefined);
-      flash("details");
     });
   const retranscribe = () =>
     run("retranscribe", async () => {
@@ -241,25 +233,6 @@ export function TranscriptPanel({
             )}
             {saved === "speakers" && <p className="m-0 text-[13px] text-brand">{t("meetings.speakers.saved")}</p>}
           </section>
-        )}
-
-        {detail && (
-          <details className={box}>
-            <summary className="cursor-pointer text-[14px] font-bold">{t("meetings.details.title")}</summary>
-            <DetailsForm compact disabled={locked} value={detailsDraft ?? detail.details} onChange={setDetailsDraft} />
-            {detailsDraft && (
-              <div className="flex gap-2">
-                <button type="button" disabled={!!busy} onClick={() => void saveDetails()} className={buttonClass}>
-                  {t("meetings.details.save")}
-                </button>
-                <button type="button" onClick={() => setDetailsDraft(undefined)} className="cursor-pointer border-0 bg-transparent text-sm text-muted underline">
-                  {t("meetings.protocol.discard")}
-                </button>
-              </div>
-            )}
-            {saved === "details" && <p className="m-0 text-[13px] text-brand">{t("meetings.details.saved")}</p>}
-            {locked && <p className="m-0 text-[13px] text-muted">{t("meetings.protocol.lockedNote")}</p>}
-          </details>
         )}
 
         <section className={box}>
