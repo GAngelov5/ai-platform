@@ -1,0 +1,350 @@
+# Enterprise Ontology: implementation plan
+
+Status: draft, 2026-12-18. Written to be run through the local agent harness
+(`harness serve`, localhost:4317), one harness run per step.
+
+## Sources this plan is built on
+
+- **"Relentix reuse by GTM"** (artifact): the Enterprise Ontology layer and
+  which parts are MVP for the first client (Rapid KB), mid-term or later.
+- **Client profile, agricultural machinery dealer** (doc): Rapid's systems
+  (Airtable CRM with shared accounts, SAP core, Excel "Deals"), its pain
+  points, and Pilot 1 (voice report → Airtable, interest search, manuals).
+- **Agent harness wireframes** (artifact): the phases
+  spec → plan → build → review → security → ship, gates, one git worktree per
+  run, budget caps, and "the harness never merges or pushes".
+- **This repository:** capabilities and the context router (ADR 0007),
+  actions and approvals (ADR 0008), the ingestion pipeline (ADR 0009),
+  workflows (ADR 0011), the licence (ADR 0014), the Airtable source (ADR 0017).
+
+**Gap:** the GTM page cites **ADR 0018** (ontology Stage 1 for Rapid: the
+actions and the five control questions). It is not in the repository or on
+any branch. If it is on your machine, commit it as
+`docs/adr/0018-enterprise-ontology.md` before run O1. Where this plan and
+ADR 0018 disagree, the ADR wins; then update this plan.
+
+## What we are building
+
+One model of the business that every source fills and every agent reads and
+writes through. It has five layers.
+
+| Layer | What it is | Rapid MVP |
+|---|---|---|
+| **Object types** | Typed objects with identity. Core types: Organization (keyed by EIK, the Bulgarian company ID), Person, Document. Field Sales pack: Visit, Interest, SalesRep, Route | Core + Visit, Interest, SalesRep. Route is mid-term |
+| **Link types** | Visit → Organization, Visit → SalesRep, Interest → Visit, Interest → Organization, Person → Organization | Yes |
+| **Actions** | `recordVisit`, `setNextStep`, `excludeFromRoute`: the only way anything writes. They go through approvals and are written back to the source system | `recordVisit`, `setNextStep` |
+| **Functions and rules** | Parameterized business logic, for example "no interest 3 times → off the route" | Mid-term (route) |
+| **Evals** | Control questions with expected answers, per pack and per customer | The five control questions |
+
+Packaging (from GTM): **core** types + **packs** (Field Sales, Dealers) +
+**customer extensions** (for example `Visit.salesRep` for Rapid's shared
+Airtable accounts). Each is versioned data, never a fork. **Mappings** connect
+a customer's fields to the types. **Write-back bindings** say where each
+action lands (`recordVisit` → Airtable for Rapid).
+
+### Design decisions (proposed; confirm at the O1 spec gate)
+
+1. **New package `@platform/ontology`.** Pack definitions are TypeScript and
+   Zod, so properties are validated server-side like capability input. A pack
+   is plain data plus Zod schemas: `{ id, version, types, links, actions,
+   rules, evals }`.
+2. **Generic storage in PostgreSQL.** Tables: `ontology_objects`
+   (`customer_id, type, id, properties jsonb, acl_groups text[], version,
+   source_refs`), `ontology_links`, and `ontology_identities` (external
+   keys: EIK, Airtable record ID, later SAP KUNNR → object ID). Properties
+   are validated against the pack schema on write. Hot keys get expression
+   indexes. A table per type would make every new pack a migration, which
+   breaks "packs are data".
+3. **Permissions are enforced in the service, as in the knowledge service.**
+   Object-level ACL groups come from the source (Airtable base groups, as in
+   ADR 0017). Field-level policy is declared on the property, for example
+   `Machine.deliveryPrice` hidden from `sales-reps`. Every read goes through
+   `TrustedContext`. Nothing is unfiltered.
+4. **Agents read through capabilities, not SQL.** The new capabilities
+   `ontology.find` and `ontology.get` are read capabilities. Results become
+   live evidence (`lv_…`) with `connectorId: "ontology"` and
+   `resourceId: <type>/<id>`, so citations work without a contract change.
+5. **Agents write only through actions.** Each ontology action compiles to a
+   `kind: "write"` capability with a `WriteBinding`. Approval, the payload
+   hash, idempotency, reconcile and audit all come from the existing
+   `ActionService`. The agent never writes directly (GTM: "Yours to own").
+6. **Ingestion is mapping, not text.** The Airtable listing code is shared.
+   The text source (knowledge search) keeps running beside it, so free-text
+   notes are still searchable with citations. The structured objects answer
+   "who, when, how many".
+7. **Customer config is versioned files.** For example
+   `customers/<id>/ontology.ts`: installed packs, extensions, mappings,
+   write-back bindings and rule parameters. Checked at startup like the
+   licence. The admin console shows them but doesn't edit them yet (the agent
+   builder is mid-term).
+
+## How each step runs in the harness
+
+- **One step = one run** in its own worktree. The task text is the
+  **Harness task** block of the step.
+- **Gates:** spec ⏸, plan ⏸, ship ⏸ (the defaults). Steps marked
+  *security-heavy* also need you to read the security phase report before
+  ship.
+- **Merging:** the harness never merges. Merge each GO branch into `main`
+  yourself before starting a step that depends on it. Dependent steps must
+  start from a `main` that already contains their dependencies.
+- **Parallel slots (3):** the dependency graph below shows what can run at
+  the same time.
+- **Verify in every step:** `pnpm typecheck && pnpm test && pnpm lint:changed`
+  (the ts-lint-rules skill), plus the step's own checks. Steps that touch the
+  database: `pnpm db:migrate` on a fresh database.
+- **Model and budget:** Sonnet for most steps. Steps with real design
+  weight are marked **Opus**. Budgets are a first guess; adjust after O1
+  shows the real cost.
+- **Every step leaves:** tests, an updated ADR 0018 section where design
+  changed, and a `docs/MANUAL-TESTING.md` section where there is something a
+  person can try.
+
+```
+O0 ─► O1 ─► O2 ─┬─► O3 ─┬─► O5 ─► O6 ─► O8 ─► O10
+                │       │            └─► O9
+                └─► O4 ─┘        O7 (after O3, O6)
+```
+
+---
+
+## Phase A: MVP for Rapid (Pilot 1, Airtable only, no SAP)
+
+### O0 · Ground rules for agents in this repo
+- **Why:** every later run starts cold. A short guide saves re-discovering
+  conventions in each spec phase.
+- **Harness task:** "Add `CLAUDE.md` at the repo root: workspace layout,
+  how to run typecheck, tests, lint:changed and migrations; that capabilities,
+  ActionService and TrustedContext are the only ways to read and write; that
+  fixtures are synthetic only; ADR style. Keep the turbo-managed AGENTS.md
+  block. Commit ADR 0018 if provided."
+- **Accept:** a fresh run can find the test commands and the rules without
+  searching.
+- **Size:** small · Sonnet · $1 · gates: ship only.
+
+### O1 · Ontology metamodel and the core pack · **Opus**
+- **Scope:** `packages/ontology` (scaffold with `scripts/scaffold-pkg.mjs`).
+  - Types: `ObjectTypeDef`, `PropertyDef` (Zod schema, `sensitive`,
+    `visibleTo` groups), `LinkTypeDef` (cardinality), `ActionTypeDef`
+    (input schema, preconditions, effects), `RuleDef` (parameters, evaluate),
+    `PackDef`, `CustomerOntologyConfig`.
+  - A loader that composes core + packs + extensions and rejects conflicts:
+    duplicate property, extension changing a core property's type, a link to
+    an unknown type.
+  - The core pack: Organization (`eik` validated with the EIK checksum, 9 or
+    13 digits; name; normalized name), Person, Document.
+  - `normalizeOrgName` for Bulgarian company names (ООД/ЕООД/АД suffixes,
+    quotes, case, Latin and Cyrillic look-alikes). Needed by O4's duplicate
+    check (the five "Златно зърно" companies).
+- **Accept:** unit tests for composition, conflicts, EIK checksum and name
+  normalization. No database, no runtime wiring.
+- **Spec gate questions to settle:** jsonb storage (decision 2); whether
+  packs live in this package or in `packs/*` workspaces.
+- **Size:** medium · $4.
+
+### O2 · Object store, identity and policy · **Opus · security-heavy**
+- **Scope:**
+  - Migration `0012_ontology.sql`: `ontology_objects`, `ontology_links`,
+    `ontology_identities`, `ontology_sync_state`. Every row has
+    `customer_id`. The unique key is `(customer_id, type, id)`. Identities
+    are unique per `(customer_id, scheme, value)`.
+  - `OntologyRepository` (Drizzle) and `PolicyEnforcingOntologyService`:
+    `get`, `find` (type, property filters, link traversal of depth 1,
+    limit), and `upsertFromSource` (worker only). Field-level redaction by
+    `visibleTo`. A row the caller may not read is `NotFoundOrForbidden`, never
+    "exists but hidden".
+  - Audit events for reads by agents, and every write.
+- **Accept:** tests on a real Postgres (`packages/database/src/testing.ts`
+  pattern): cross-customer isolation, object ACL, field redaction, identity
+  merge by EIK, and an idempotent re-upsert that doesn't bump the version.
+- **Size:** medium · $5.
+
+### O3 · Field Sales pack and the Rapid extension
+- **Depends on:** O1 (O2 only for the tests that persist objects).
+- **Scope:** the `field-sales` pack v1:
+  - `SalesRep`: links to a platform principal, which fixes the shared-account
+    problem
+  - `Visit`: date, organization, salesRep, channel, notes, outcome, nextStep,
+    nextStepDue
+  - `Interest`: organization, product/category text, strength, sourceVisit,
+    quote
+  - `Route`: defined now, unused until O7
+  - links between them
+  - action definitions only (no bindings): `recordVisit`, `setNextStep`,
+    `excludeFromRoute`
+
+  Plus the `rapid` customer extension `Visit.salesRep` (required). Rapid's
+  config file installs core + field-sales + the extension.
+- **Accept:** composition tests. A fixture config loads. Action input
+  schemas reject bad input (future dates on `recordVisit`, missing
+  organization).
+- **Size:** small · $2.
+
+### O4 · Airtable → ontology mapping
+- **Depends on:** O2. The O3 types are needed for the Rapid mapping test, so
+  start it after O3 or in parallel and merge O3 first.
+- **Scope:**
+  - Extract the listing, rate limiting (5/s per base), 429/422 handling and
+    token use from `AirtableSourceAdapter` into a shared `AirtableClient`. The
+    text source keeps working, and its tests stay green unchanged.
+  - Declarative mapping: Airtable table → type; field → property with
+    converters (date, number, single select → enum, linked record → link,
+    "EIK as text" → identity). Unknown or unmapped fields are reported, not
+    dropped silently.
+  - The `ontology-sync` worker job runs after the scheduled ingest, under the
+    same per-customer advisory lock. A full listing deletes objects whose
+    source record is gone.
+  - Duplicate candidates (same EIK, or a normalized-name match without an
+    EIK) go into a review list. They are never auto-merged.
+  - A new synthetic fixture base `fixtures/airtable/field-sales/`
+    (Organizations, Visits, Interests, SalesReps), shaped like what we know of
+    Rapid's base: a shared account, a free-text notes field, Cyrillic, and
+    near-duplicate company names. Every value is made up.
+- **Accept:** tests against the fake Airtable in `connectors/src/testing.ts`.
+  A second run with no changes writes nothing. A deleted record disappears.
+  The unmapped-field report is correct.
+- **Size:** large · $6.
+
+### O5 · Agents read the ontology
+- **Depends on:** O2, O3, O4.
+- **Scope:**
+  - The read capabilities `ontology.find` and `ontology.get` (bounded
+    results, an excerpt per object), registered with `requiredGroups` from
+    the customer config.
+  - The context router: route questions about counts, people, dates and
+    accounts ("which customers did Ivan visit last week", "who showed
+    interest in a Xerion") to the ontology. Route "what did they say" to
+    knowledge search over the notes, and cite both.
+  - The **interest search for campaigns** (Pilot 1): find Interest objects by
+    product or category, with the quote from the visit note as a cited
+    excerpt.
+  - A `field-sales-assistant` agent definition, as a licence add-on (ADR 0014),
+    with Bulgarian example questions.
+- **Accept:** runtime tests with the fake model: the right capability is
+  picked, citations resolve, a user without the group gets nothing, and
+  redacted fields never reach the prompt.
+- **Size:** medium · $4.
+
+### O6 · Actions and Airtable write-back · **Opus · security-heavy**
+- **Depends on:** O5 (capability registration), O3.
+- **Scope:**
+  - Add the `data.records:write` scope to the Airtable provider, behind a
+    config flag. Existing read-only connections keep working and show
+    "reconnect to allow writes".
+  - An Airtable write connector with `createRecord` and `updateRecord`,
+    through the egress proxy. Idempotency: the platform's key goes into a
+    hidden text field, which `reconcile` reads back.
+  - Bindings that compile ontology actions into capabilities:
+    `recordVisit` → create a Visit record with `salesRep` from the
+    **trusted principal**, never from model input; `setNextStep` → update.
+    The approval card speaks the business language ("Record a visit to
+    Агро Север ООД on 17.12, next step: offer by 20.12").
+  - After a confirmed write, upsert the object locally so it is readable
+    before the next sync.
+- **Accept:** ActionService tests: hash mismatch, expiry, an unknown outcome
+  reconciled through the idempotency field, and a write refused when the
+  scope is missing. The security phase checks that the model cannot choose
+  `salesRep`, the table or the base.
+- **Size:** large · $6.
+
+### O7 · Voice visit report → `recordVisit` proposal
+- **Depends on:** O6. Uses the existing transcriber (`connectors/src/transcriber.ts`).
+- **Scope:** a short voice note (upload, later phone) is transcribed in
+  Bulgarian. The model extracts organization, outcome, interests and next
+  step. The result is a **`recordVisit` proposal** plus `Interest` drafts,
+  with the transcript as evidence. The organization is matched by EIK or
+  normalized name. If it is ambiguous, the rep is asked; the model never
+  guesses. Audio stays in the platform, and only text goes to Airtable (the
+  record limits).
+- **Accept:** fixture transcripts covering a clean case, two candidate
+  organizations, a missing next step and an unknown company. Nothing is
+  written without approval.
+- **Size:** medium · $4. (In the GTM page this is "the heart of the pilot".
+  If it should come before O5, swap them: it only needs O6.)
+
+### O8 · Evals: the five control questions
+- **Depends on:** O5, O6.
+- **Scope:** `packs/field-sales/evals/questions.json` holds the five control
+  questions from ADR 0018 (or a draft if the ADR is missing: visits per rep
+  in a period, interest in a product line, next steps overdue, the last
+  contact with a company, a permission probe). Expected answers are computed
+  from the fixture base. `scripts/eval-answers.mjs` gets
+  `--pack field-sales`. Each customer can add its own questions, and they
+  are reported per customer, so "accuracy improves with every deployment" is
+  measured (GTM metric).
+- **Accept:** deterministic-model eval in `pnpm test`. A real-model run is
+  written to `docs/eval/<date>-ontology-field-sales.{md,json}`.
+- **Size:** medium · $3.
+
+### O9 · Admin console: Ontology
+- **Depends on:** O4. Can run in parallel with O6–O8.
+- **Scope:** an admin page, metadata only (ADR 0012: no content):
+  - installed packs and versions
+  - object counts per type
+  - last sync and errors
+  - the unmapped-field report and the duplicate review list (approve a merge,
+    which becomes an action)
+- **Accept:** API tests for the role checks. Check it in the browser.
+- **Size:** medium · $3.
+
+### O10 · Pilot readiness
+- **Depends on:** everything above.
+- **Scope:**
+  - a `MANUAL-TESTING.md` section and a live-check script
+    (`scripts/ontology-live-check.mjs`)
+  - a ROADMAP entry
+  - a runbook for connecting Rapid's base: mapping review with Rapid,
+    reconnecting with write scope, the first sync, and the eval with their
+    own questions
+- **Size:** small · $2.
+
+**Phase A total:** 11 runs, about $40 at the guesses above (the toy run cost
+$1.54). Critical path: O0 → O1 → O2 → O3 → O4 → O5 → O6 → O7/O8 → O10.
+
+---
+
+## Phase B: mid-term (after the pilot, or when the second customer comes)
+
+| Step | What | Trigger |
+|---|---|---|
+| B1 · Rules engine + Route | `RuleDef` evaluation, a `route-hygiene` workflow kind that proposes `excludeFromRoute` (no interest 3 times; the threshold is a customer parameter, 2 for the "second dealer"), and Route objects | Rapid asks for routes |
+| B2 · Dealers pack | Machine (serial number, delivery price visible only to back office), ServiceJob, manufacturer tasks (CLAAS) | Quote and service modules |
+| B3 · SAP connector, read-only | KNA1 (customers) → Organization as a second source with the same EIK identity, VBAK/VBAP (orders), and machine stock. Mapping templates | Rapid's SAP read user and interface are known (Stage 3) |
+| B4 · Mapping templates | Salesforce (Account → Organization, Event → Visit) and Dynamics templates. An extension used by 2–3 customers is promoted into a pack | Second customer |
+| B5 · Ontology-backed workflows | Pack-defined workflow kinds instead of hand-written `WorkflowKind`s. This is the step toward the agent builder | Phase 2 gate |
+| B6 · Object permissions from the source | Per-record ACL where the source exposes it (SAP sales org, Salesforce sharing) instead of per-base groups | Regulated customers |
+
+## Phase C: later (GTM "future")
+
+An AI FDE agent that proposes types and mappings from master data, a
+fine-tuned open-weight model on the ontology, and Relentix-hosted DC
+packaging. These are out of scope here; they are listed so that O1's
+metamodel doesn't block them. Packs and mappings must stay plain data that a
+model can propose.
+
+## Risks and how the plan handles them
+
+- **Rapid's real Airtable schema is unknown.** O4 is built on a synthetic
+  look-alike and reports unmapped fields. The real mapping is a config file
+  reviewed with Rapid (O10), not code.
+- **The shared Airtable accounts** make "who visited" unreliable in the
+  source. `salesRep` comes from the platform sign-in (O6), and historic
+  records without it stay "unknown" rather than guessed.
+- **Airtable limits** (100k API calls per month, 50k records): the ontology
+  sync shares the text source's listing and runs after it, not twice. Check
+  the call budget in O4 tests (calls per full run ≤ tables × pages).
+- **Writing to a customer system** is the highest-risk change. O6 is
+  security-heavy, keeps scopes off by default, and writes only after
+  approval.
+- **The harness can't see merged work** until you merge it. Merge in order,
+  and start each run from current `main`.
+
+## Decisions for you before O1
+
+1. Where is ADR 0018? Commit it, or confirm this plan replaces it.
+2. Is voice (O7) before or after agent reads (O5)?
+3. Is the field-sales assistant a licence add-on, or part of the core
+   assistant for Rapid?
+4. Is the Airtable write scope acceptable for Rapid's pilot, or should Pilot 1
+   stay read-only and propose only? In that case O6 drops to "proposal + copy
+   to clipboard".
