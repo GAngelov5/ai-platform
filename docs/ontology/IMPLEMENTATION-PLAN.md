@@ -80,6 +80,11 @@ action lands (`recordVisit` → Airtable for Rapid).
 
 ## How each step runs in the harness
 
+- **The harness is `agent-harness` driving the agent-skills plugin**
+  (`/agent-skills:spec`, `:plan`, `:build`, `:review`, `:ship`), with
+  claude-security in the security phase. It is not Titan: the Titan section
+  of `.claude/skills/ts-lint-rules/SKILL.md` is a generic example, and the
+  same checks run here in each step's verification.
 - **One step = one run** in its own worktree. The task text is the
   **Harness task** block of the step.
 - **Gates:** spec ⏸, plan ⏸, ship ⏸ (the defaults). Steps marked
