@@ -69,7 +69,7 @@ export interface Viewer {
 
 export function viewerOf(config: CustomerConfig, personaId: string, today: string): Viewer {
   const persona = config.customer.personas.find((p) => p.id === personaId);
-  if (persona === undefined) throw new QueryRefused(`unknown persona ${personaId}`);
+  if (persona === undefined) throw new QueryRefused(`непозната персона ${personaId}`);
   return {
     persona: personaId,
     name: persona.name,
@@ -130,8 +130,8 @@ class Compiler {
   }
   type(name: string): ResolvedType {
     const t = this.config.schema.types.get(name);
-    if (t === undefined) throw new QueryRefused(`unknown type ${name}`);
-    if (!canSeeType(t, this.v)) throw new QueryRefused(`type ${name} is not visible to ${this.v.name} (groups: ${[...this.v.groups].join(", ") || "none"})`);
+    if (t === undefined) throw new QueryRefused(`непознат тип ${name}`);
+    if (!canSeeType(t, this.v)) throw new QueryRefused(`типът ${name} не е видим за ${this.v.name} (групи: ${[...this.v.groups].join(", ") || "няма"})`);
     return t;
   }
   where(t: ResolvedType, alias: string, where: Where | undefined, system = false): string[] {
@@ -139,7 +139,7 @@ class Compiler {
     for (const [prop, cond] of Object.entries(where ?? {})) {
       const p = t.properties.get(prop);
       if (p === undefined) throw new QueryRefused(`${t.name} has no property ${prop}`);
-      if (!system && !canSeeProperty(p, this.v)) throw new QueryRefused(`${t.name}.${prop} is ${p.classification} and not visible to ${this.v.name}; it cannot be used in a filter either`);
+      if (!system && !canSeeProperty(p, this.v)) throw new QueryRefused(`${t.name}.${prop} е с класификация ${p.classification} и не е видимо за ${this.v.name}; не може да се ползва и във филтър`);
       const col = propExpr(alias, prop, p.type);
       const { clauses, orMissing } = clausesOf(cond, this.v.macros);
       const parts: string[] = [];
@@ -178,7 +178,7 @@ class Compiler {
             break;
           default: {
             const never: never = c.op;
-            throw new QueryRefused(`unknown operator ${String(never)}`);
+            throw new QueryRefused(`непознат оператор ${String(never)}`);
           }
         }
       }
@@ -215,12 +215,12 @@ class Compiler {
   hop(t: ResolvedType, link: string, from: string | undefined): Hop {
     if (from === undefined) {
       const l = t.links.get(link);
-      if (l === undefined) throw new QueryRefused(`${t.name} has no link ${link}; to follow a link into ${t.name}, give "from"`);
+      if (l === undefined) throw new QueryRefused(`${t.name} няма връзка ${link}; за да следвате връзка към ${t.name}, задайте "from"`);
       return { other: this.type(l.to), forward: true };
     }
     const other = this.type(from);
     const l = other.links.get(link);
-    if (l?.to !== t.name) throw new QueryRefused(`${from}.${link} does not point to ${t.name}`);
+    if (l?.to !== t.name) throw new QueryRefused(`${from}.${link} не сочи към ${t.name}`);
     return { other, forward: false };
   }
 }
@@ -266,12 +266,12 @@ export function compileObjectSet(config: CustomerConfig, v: Viewer, q: ObjectSet
   for (const p of q.select ?? []) {
     const def = t.properties.get(p);
     if (def === undefined) throw new QueryRefused(`${t.name} has no property ${p}`);
-    if (!canSeeProperty(def, v)) throw new QueryRefused(`${t.name}.${p} is ${def.classification} and not visible to ${v.name}`);
+    if (!canSeeProperty(def, v)) throw new QueryRefused(`${t.name}.${p} е с класификация ${def.classification} и не е видимо за ${v.name}`);
   }
   let order = "r.pk";
   if (q.orderBy !== undefined) {
     const def = t.properties.get(q.orderBy.property);
-    if (def === undefined || !canSeeProperty(def, v)) throw new QueryRefused(`cannot order by ${q.orderBy.property}`);
+    if (def === undefined || !canSeeProperty(def, v)) throw new QueryRefused(`не може да се сортира по ${q.orderBy.property}`);
     order = `${propExpr("r", def.name, def.type)} ${q.orderBy.dir} NULLS LAST, r.pk`;
   }
   const docExpr = q.select === undefined ? `r.doc - ${c.p(hidden)}::text[]` : `jsonb_strip_nulls(jsonb_build_object(${q.select.map((p) => `${c.p(p)}::text, r.doc->${c.p(p)}::text`).join(", ")}))`;
@@ -322,7 +322,7 @@ export async function runSearch(db: Db, config: CustomerConfig, v: Viewer, input
       `(SELECT o.pk, o.type_id, o.doc - ${c.p(hiddenProperties(t, v))}::text[] AS doc, o.synced_at FROM ontology_objects o WHERE ${[...c.base(t, "o"), `(${props.map((p) => `${propExpr("o", p.name, p.type)} ILIKE '%' || ${text} || '%'`).join(" OR ")})`].join(" AND ")} LIMIT ${parsed.data.limit})`,
     );
   }
-  if (branches.length === 0) throw new QueryRefused(`nothing searchable is visible to ${v.name}`);
+  if (branches.length === 0) throw new QueryRefused(`за ${v.name} няма видимо съдържание за търсене`);
   const sql = `SELECT * FROM (\n${branches.join("\nUNION ALL\n")}\n) u\nLIMIT ${parsed.data.limit}`;
   const t0 = performance.now();
   return withTenant(
@@ -365,7 +365,7 @@ export async function runGet(db: Db, config: CustomerConfig, v: Viewer, input: u
       const conds = [...c.base(t, "o"), `o.pk = ${c.p(parsed.data.pk)}`];
       const r = await tx.query<Row & { provenance: { [k: string]: Json } }>(`SELECT o.pk, o.type_id, o.doc - ${c.p(hidden)}::text[] AS doc, o.provenance, o.synced_at FROM ontology_objects o WHERE ${conds.join(" AND ")}`, c.params);
       const row = r.rows[0];
-      if (row === undefined) throw new QueryRefused(`a row rule hides this ${typeName} from ${v.name}`);
+      if (row === undefined) throw new QueryRefused(`правило за редове скрива този ${typeName} от ${v.name}`);
       const provenance = Object.fromEntries(Object.entries(row.provenance).filter(([k]) => !hidden.includes(k)));
       const linkRows = await tx.query<{ direction: "out" | "in"; link: string; type: string; pk: string; doc: { [k: string]: Json } }>(
         `SELECT 'out' AS direction, l.link, l.to_type AS type, o.pk, o.doc FROM ontology_links l JOIN ontology_objects o ON o.pk = l.to_pk AND o.customer_id = l.customer_id WHERE l.from_pk = $1 AND o.tombstoned_at IS NULL

@@ -186,7 +186,7 @@ function coerce(p: ResolvedProperty, v: Json, codeLists: Map<string, string[]>):
     case "code": {
       const s = String(v);
       const list = codeLists.get(p.list ?? "") ?? [];
-      return list.includes(s) ? { value: s } : { value: null, problem: `${p.name}: "${s}" is not in code list ${p.list ?? "?"}` };
+      return list.includes(s) ? { value: s } : { value: null, problem: `${p.name}: „${s}“ не е в списъка с кодове ${p.list ?? "?"}` };
     }
     case "string":
       return { value: typeof v === "string" ? v : JSON.stringify(v) };
@@ -410,14 +410,14 @@ export async function runSync(db: Db, config: CustomerConfig, data: Dataset, opt
           const candidates = simProp !== undefined && typeof simValue === "string" && (keyValues[0] ?? null) === null ? idx.similarTo(m.type, simProp, simValue) : [];
           if (m.identity.onNoMatch === "skip") {
             src.state = "skipped";
-            src.problem = "no matching object; this mapping only enriches existing ones";
+            src.problem = "няма съответен обект; това съпоставяне само допълва съществуващи";
             rep.skipped++;
             return sourceKey;
           }
           if (m.identity.onNoMatch === "review" || candidates.length > 0) {
             src.state = "review";
             src.candidates = candidates;
-            src.problem = candidates.length > 0 ? `no match key; similar to ${candidates.length} existing object(s)` : "no match";
+            src.problem = candidates.length > 0 ? `няма ключ за съвпадение; прилича на ${candidates.length} съществуващ(и) обект(а)` : "няма съвпадение";
             src.pk = null;
             rep.review++;
             return sourceKey;
@@ -660,7 +660,7 @@ export async function runSync(db: Db, config: CustomerConfig, data: Dataset, opt
         counts[kind === "created" ? "created" : kind === "tombstoned" ? "tombstoned" : "updated"]++;
         if (!initial) events.push({ customer_id: config.customer.id, run_id: runId, kind, type_id: o.type, pk: o.pk, changed });
         if (!initial && kind === "created" && o.type === "Interest" && o.doc.level === "high") {
-          noticeRows.push({ customer_id: config.customer.id, groups: ["field-sales.manager"], text: `High interest recorded: ${String(o.doc.evidence ?? "")}`, pk: o.pk });
+          noticeRows.push({ customer_id: config.customer.id, groups: ["field-sales.manager"], text: `Записан висок интерес: ${String(o.doc.evidence ?? "")}`, pk: o.pk });
         }
       }
       await bulk(
@@ -736,7 +736,7 @@ export async function runSync(db: Db, config: CustomerConfig, data: Dataset, opt
 export async function resolveReview(db: Db, customerId: string, mappingId: string, sourceKey: string, decision: string, actor: string): Promise<void> {
   await withTenant(db, customerId, async (tx) => {
     const r = await tx.query("UPDATE ontology_source_records SET resolution = $3 WHERE mapping_id = $1 AND source_key = $2 AND state = 'review'", [mappingId, sourceKey, decision]);
-    if (r.affectedRows === 0) throw new Error("no such review item");
+    if (r.affectedRows === 0) throw new Error("няма такъв елемент за преглед");
     await tx.query("INSERT INTO audit_log (customer_id, actor, kind, detail) VALUES (current_setting('app.customer_id'), $1, 'review.resolved', $2)", [actor, JSON.stringify({ mappingId, sourceKey, decision })]);
   });
 }

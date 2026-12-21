@@ -120,7 +120,7 @@ CREATE TABLE IF NOT EXISTS notices (
 -- The audit log is append-only, for everyone, the app role included.
 CREATE OR REPLACE FUNCTION audit_append_only() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
-  RAISE EXCEPTION 'audit_log is append-only';
+  RAISE EXCEPTION 'audit_log е само за добавяне';
 END $$;
 `;
 

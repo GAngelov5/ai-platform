@@ -1,35 +1,35 @@
 <!doctype html>
-<html lang="en">
+<html lang="bg">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Ontology playground</title>
+    <title>Онтология — площадка</title>
     <link rel="stylesheet" href="/style.css" />
   </head>
   <body>
     <header>
       <div class="brand">
-        <strong>Ontology playground</strong>
-        <span class="muted">core → packs → customer · synthetic data · PGlite (Postgres 18 in WASM)</span>
+        <strong>Онтология — площадка</strong>
+        <span class="muted">ядро → пакети → клиент · синтетични данни · PGlite (Postgres 18 в WASM)</span>
       </div>
       <div class="controls">
-        <label>Customer <select id="customer"></select></label>
-        <label>Acting as <select id="persona"></select></label>
+        <label>Клиент <select id="customer"></select></label>
+        <label>Действам като <select id="persona"></select></label>
         <span id="persona-groups" class="chips"></span>
       </div>
     </header>
     <nav id="tabs">
-      <button data-tab="overview" class="active">Overview</button>
-      <button data-tab="schema">Schema</button>
-      <button data-tab="sources">Sources &amp; sync</button>
-      <button data-tab="query">Query</button>
-      <button data-tab="actions">Actions</button>
-      <button data-tab="evals">Evals</button>
-      <button data-tab="events">Events &amp; audit</button>
-      <button data-tab="security">Security</button>
-      <button data-tab="scale">Scale</button>
+      <button data-tab="overview" class="active">Общ преглед</button>
+      <button data-tab="schema">Схема</button>
+      <button data-tab="sources">Източници и синхронизация</button>
+      <button data-tab="query">Заявки</button>
+      <button data-tab="actions">Действия</button>
+      <button data-tab="evals">Оценки</button>
+      <button data-tab="events">Събития и одит</button>
+      <button data-tab="security">Сигурност</button>
+      <button data-tab="scale">Мащаб</button>
     </nav>
-    <main id="main"><p class="muted">Loading…</p></main>
+    <main id="main"><p class="muted">Зареждане…</p></main>
     <div id="drawer" class="drawer hidden"></div>
     <div id="toast" class="toast hidden"></div>
     <script type="module" src="/app.js"></script>

@@ -57,7 +57,7 @@ function tokenize(src: string): Token[] {
       out.push({ t: "p", v: c, at: i });
       i++;
     } else {
-      throw new ExprError(`unexpected character "${c}"`, src);
+      throw new ExprError(`неочакван символ „${c}“`, src);
     }
   }
   return out;
@@ -98,7 +98,7 @@ export function parseExpr(src: string): Node {
             if (sep?.t !== "p" || sep.v !== ",") throw new ExprError('expected "," or ")"', src);
           }
         }
-        if (!FUNCTIONS.has(t.v)) throw new ExprError(`unknown function ${t.v}()`, src);
+        if (!FUNCTIONS.has(t.v)) throw new ExprError(`непозната функция ${t.v}()`, src);
         return { k: "call", fn: t.v, args };
       }
       return { k: "var", name: t.v };
@@ -153,7 +153,7 @@ function run(node: Node, ctx: EvalContext, src: string): Json {
       return node.v;
     case "var": {
       const v = ctx.vars.get(node.name);
-      if (v === undefined) throw new ExprError(`unknown name ${node.name}`, src);
+      if (v === undefined) throw new ExprError(`непознато име ${node.name}`, src);
       return v;
     }
     case "member":
@@ -167,7 +167,7 @@ function run(node: Node, ctx: EvalContext, src: string): Json {
     }
     case "call": {
       const fn = FUNCTIONS.get(node.fn);
-      if (fn === undefined) throw new ExprError(`unknown function ${node.fn}()`, src);
+      if (fn === undefined) throw new ExprError(`непозната функция ${node.fn}()`, src);
       return fn(
         node.args.map((a) => run(a, ctx, src)),
         ctx,
@@ -278,10 +278,10 @@ export const FUNCTIONS = new Map<string, Fn>([
   ["mapValue", ([map, v], ctx) => {
     const m = ctx.valueMaps[str(map) ?? ""];
     const key = str(v);
-    if (m === undefined) throw new Error(`unknown value map ${str(map) ?? "?"}`);
+    if (m === undefined) throw new Error(`непозната таблица със стойности ${str(map) ?? "?"}`);
     if (key === null || key === "") return null;
     const out = m[key];
-    if (out === undefined) throw new Error(`value map ${str(map) ?? "?"} has no entry for "${key}"`);
+    if (out === undefined) throw new Error(`таблицата със стойности ${str(map) ?? "?"} няма стойност за „${key}“`);
     return out;
   }],
   ["today", (_args, ctx) => ctx.today],

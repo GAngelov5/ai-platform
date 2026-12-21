@@ -287,11 +287,11 @@ export async function runEvals(db: Db, configs: Map<string, CustomerConfig>, dat
       const viewer = viewerOf(config, q.persona, dataset.truth.today);
       const r = await runObjectSet(db, config, viewer, q.query);
       if (q.expect.kind === "refused") {
-        out.push({ ...base, pass: false, expected: "refusal", got: `${r.rows.length} rows`, ms: ms(), detail: "the query ran; it should have been refused" });
+        out.push({ ...base, pass: false, expected: "refusal", got: `${r.rows.length} rows`, ms: ms(), detail: "заявката се изпълни; трябваше да бъде отказана" });
         continue;
       }
       if (q.expect.kind === "empty") {
-        out.push({ ...base, pass: r.rows.length === 0, expected: 0, got: r.rows.length, ms: ms(), detail: r.rowRule === null ? "" : `row rule: ${r.rowRule}` });
+        out.push({ ...base, pass: r.rows.length === 0, expected: 0, got: r.rows.length, ms: ms(), detail: r.rowRule === null ? "" : `правило за редове: ${r.rowRule}` });
         continue;
       }
       const key = q.expect.key;
@@ -312,7 +312,7 @@ export async function runEvals(db: Db, configs: Map<string, CustomerConfig>, dat
         missing: want.filter((w) => !gotSet.has(w)).slice(0, 10),
         extra: got.filter((g) => !wantSet.has(g)).slice(0, 10),
         ms: ms(),
-        detail: r.rowRule === null ? "" : `row rule: ${r.rowRule}`,
+        detail: r.rowRule === null ? "" : `правило за редове: ${r.rowRule}`,
       });
     } catch (error) {
       const refused = isQueryRefused(error);

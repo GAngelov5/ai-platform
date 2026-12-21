@@ -174,20 +174,20 @@ export function resolveSchema(files: FileSource, customerDir: string): ResolvedS
   const problems: SchemaProblem[] = [];
   const order = ["core", ...customer.extends.map((e) => e.split("@")[0] ?? e).filter((n) => n !== "core")];
   const wanted = new Map(customer.extends.map((e) => [e.split("@")[0] ?? e, Number(e.split("@")[1])]));
-  if (!wanted.has("core")) problems.push({ file: customerSchemaFile, path: "extends", message: "every customer extends core@1" });
+  if (!wanted.has("core")) problems.push({ file: customerSchemaFile, path: "extends", message: "всеки клиент разширява core@1" });
   for (const name of order) {
     const file = `packs/${name}.yaml`;
     let text: string;
     try {
       text = files.read(file);
     } catch {
-      problems.push({ file: customerSchemaFile, path: "extends", message: `unknown pack "${name}"` });
+      problems.push({ file: customerSchemaFile, path: "extends", message: `непознат пакет „${name}“` });
       continue;
     }
     const pack = parseYaml(file, text, PackFileSchema);
     const major = Number(pack.version.split(".")[0]);
     if (wanted.get(name) !== major) {
-      problems.push({ file: customerSchemaFile, path: "extends", message: `pins ${name}@${wanted.get(name) ?? "?"}, but the pack is version ${pack.version}` });
+      problems.push({ file: customerSchemaFile, path: "extends", message: `изисква ${name}@${wanted.get(name) ?? "?"}, а пакетът е версия ${pack.version}` });
     }
     layers.push({
       file,
@@ -235,17 +235,17 @@ function build(customerId: string, layers: Layer[]): ResolvedSchema {
     const fail = (path: string, message: string) => problems.push({ file: layer.file, path, message });
     for (const g of layer.groups) groups.set(g.id, { label: g.label, origin: layer.name });
     for (const [name, values] of Object.entries(layer.codeLists)) {
-      if (codeLists.has(name)) fail(`codeLists.${name}`, `code list ${name} is already defined by an earlier layer`);
+      if (codeLists.has(name)) fail(`codeLists.${name}`, `списъкът с кодове ${name} вече е дефиниран от по-ранен слой`);
       else codeLists.set(name, [...values]);
     }
     for (const [name, add] of Object.entries(layer.codeListAdds)) {
       const existing = codeLists.get(name);
-      if (existing === undefined) fail(`codeLists.${name}`, `cannot add to unknown code list ${name}`);
+      if (existing === undefined) fail(`codeLists.${name}`, `не може да се добавя към непознат списък с кодове ${name}`);
       else codeLists.set(name, [...existing, ...add.filter((v) => !existing.includes(v))]);
     }
     for (const [name, def] of Object.entries(layer.types)) {
       if (types.has(name)) {
-        fail(`types.${name}`, `type ${name} is already defined by ${types.get(name)?.origin ?? "an earlier layer"}; use extend instead`);
+        fail(`types.${name}`, `типът ${name} вече е дефиниран от ${types.get(name)?.origin ?? "по-ранен слой"}; използвайте extend`);
         continue;
       }
       const t: ResolvedType = {
@@ -269,18 +269,18 @@ function build(customerId: string, layers: Layer[]): ResolvedSchema {
     for (const [name, ext] of Object.entries(layer.extend)) {
       const t = types.get(name);
       if (t === undefined) {
-        if (layer.kind === "pack") warnings.push(`${layer.name}: skipped "extend ${name}": no installed pack defines ${name}`);
-        else fail(`extend.${name}`, `cannot extend unknown type ${name}`);
+        if (layer.kind === "pack") warnings.push(`${layer.name}: пропуснато „extend ${name}“: нито един инсталиран пакет не дефинира ${name}`);
+        else fail(`extend.${name}`, `не може да се разшири непознат тип ${name}`);
         continue;
       }
       t.extendedBy.push(layer.name);
       for (const g of ext.visibleTo) t.visibleTo.add(g);
       for (const [p, pdef] of Object.entries(ext.properties)) {
-        if (t.properties.has(p)) fail(`extend.${name}.properties.${p}`, `${name}.${p} is already defined by ${t.properties.get(p)?.origin ?? "an earlier layer"}; a layer cannot change it`);
+        if (t.properties.has(p)) fail(`extend.${name}.properties.${p}`, `${name}.${p} вече е дефинирано от ${t.properties.get(p)?.origin ?? "по-ранен слой"}; слой не може да го променя`);
         else t.properties.set(p, toProperty(p, pdef, layer.name));
       }
       for (const [l, ldef] of Object.entries(ext.links)) {
-        if (t.links.has(l)) fail(`extend.${name}.links.${l}`, `${name}.${l} is already defined`);
+        if (t.links.has(l)) fail(`extend.${name}.links.${l}`, `${name}.${l} вече е дефинирано`);
         else t.links.set(l, { name: l, to: ldef.to, required: ldef.required, label: ldef.label ?? label(l), origin: layer.name });
       }
       for (const [d, ddef] of Object.entries(ext.derived)) derivedDefs.push({ owner: name, name: d, def: ddef, file: layer.file });
@@ -288,7 +288,7 @@ function build(customerId: string, layers: Layer[]): ResolvedSchema {
       for (const [p, gs] of Object.entries(ext.grants)) {
         const prop = t.properties.get(p);
         if (prop === undefined) {
-          fail(`extend.${name}.grants.${p}`, `cannot grant unknown property ${name}.${p}`);
+          fail(`extend.${name}.grants.${p}`, `не може да се даде достъп до непознато свойство ${name}.${p}`);
           continue;
         }
         prop.visibleTo ??= new Set();
@@ -298,11 +298,11 @@ function build(customerId: string, layers: Layer[]): ResolvedSchema {
     for (const n of layer.narrow) {
       const [typeName = "", propName = ""] = n.split(".");
       const prop = types.get(typeName)?.properties.get(propName);
-      if (prop === undefined) fail(`narrow.${n}`, `cannot narrow unknown property ${n}`);
+      if (prop === undefined) fail(`narrow.${n}`, `не може да се стесни непознато свойство ${n}`);
       else prop.required = true;
     }
     for (const [name, def] of Object.entries(layer.actions)) {
-      if (actions.has(name)) fail(`actions.${name}`, `action ${name} is already defined`);
+      if (actions.has(name)) fail(`actions.${name}`, `действието ${name} вече е дефинирано`);
       else actions.set(name, { ...def, name, origin: layer.name });
     }
   }
@@ -313,20 +313,20 @@ function build(customerId: string, layers: Layer[]): ResolvedSchema {
     const t = types.get(owner);
     if (t === undefined) continue;
     if (t.properties.has(name)) {
-      fail(`${owner}.${name} is already defined`);
+      fail(`${owner}.${name} вече е дефинирано`);
       continue;
     }
     let valueType: PropertyType = def.fn === "count" ? "number" : "boolean";
     if (def.over.from === undefined) {
-      if (!t.links.has(def.over.link)) fail(`${owner} has no link ${def.over.link}`);
+      if (!t.links.has(def.over.link)) fail(`${owner} няма връзка ${def.over.link}`);
     } else {
       const from = types.get(def.over.from);
       const link = from?.links.get(def.over.link);
-      if (from === undefined || link === undefined) fail(`${def.over.from}.${def.over.link} does not exist`);
-      else if (link.to !== owner) fail(`${def.over.from}.${def.over.link} points to ${link.to}, not ${owner}`);
+      if (from === undefined || link === undefined) fail(`${def.over.from}.${def.over.link} не съществува`);
+      else if (link.to !== owner) fail(`${def.over.from}.${def.over.link} сочи към ${link.to}, а не към ${owner}`);
       if (def.fn === "max") {
         const src = def.property === undefined ? undefined : from?.properties.get(def.property);
-        if (src === undefined) fail(`max needs a property of ${def.over.from}`);
+        if (src === undefined) fail(`max изисква свойство на ${def.over.from}`);
         else valueType = src.type;
       }
     }
@@ -349,35 +349,35 @@ function build(customerId: string, layers: Layer[]): ResolvedSchema {
     for (const g of t.visibleTo) {
       if (!knownGroup(g)) {
         t.visibleTo.delete(g);
-        warnings.push(`${t.name}: group ${g} is not installed; dropped from visibleTo`);
+        warnings.push(`${t.name}: групата ${g} не е инсталирана; премахната е от visibleTo`);
       }
     }
     for (const p of t.properties.values()) {
       if (p.type === "code" && (p.list === undefined || !codeLists.has(p.list))) {
-        problems.push({ file, path: `types.${t.name}.properties.${p.name}`, message: `code list ${p.list ?? "(missing)"} does not exist` });
+        problems.push({ file, path: `types.${t.name}.properties.${p.name}`, message: `списъкът с кодове ${p.list ?? "(липсва)"} не съществува` });
       }
       if (p.classification !== "internal" && p.visibleTo === undefined) p.visibleTo = new Set();
       for (const g of p.visibleTo ?? []) if (!knownGroup(g)) p.visibleTo?.delete(g);
     }
     for (const l of t.links.values()) {
-      if (!types.has(l.to)) problems.push({ file, path: `types.${t.name}.links.${l.name}`, message: `link ${l.name} targets ${l.to}, which no installed layer defines` });
+      if (!types.has(l.to)) problems.push({ file, path: `types.${t.name}.links.${l.name}`, message: `връзката ${l.name} сочи към ${l.to}, който никой инсталиран слой не дефинира` });
     }
     for (const r of t.rows) {
       for (const p of Object.keys(r.where)) {
-        if (!t.properties.has(p)) problems.push({ file, path: `types.${t.name}.rows`, message: `row rule uses unknown property ${p}` });
+        if (!t.properties.has(p)) problems.push({ file, path: `types.${t.name}.rows`, message: `правилото за редове ползва непознато свойство ${p}` });
       }
     }
   }
   for (const a of actions.values()) {
     const file = layers.find((l) => l.name === a.origin)?.file ?? "?";
-    if (!types.has(a.effect.type)) problems.push({ file, path: `actions.${a.name}.effect`, message: `effect type ${a.effect.type} does not exist` });
+    if (!types.has(a.effect.type)) problems.push({ file, path: `actions.${a.name}.effect`, message: `типът на ефекта ${a.effect.type} не съществува` });
     for (const [p, def] of Object.entries(a.parameters)) {
-      if (def.type === "ref" && (def.to === undefined || !types.has(def.to))) problems.push({ file, path: `actions.${a.name}.parameters.${p}`, message: `ref parameter needs an existing type in "to"` });
+      if (def.type === "ref" && (def.to === undefined || !types.has(def.to))) problems.push({ file, path: `actions.${a.name}.parameters.${p}`, message: `параметър от тип ref изисква съществуващ тип в "to"` });
     }
     for (const pre of a.preconditions) {
-      if (!(pre.param in a.parameters)) problems.push({ file, path: `actions.${a.name}.preconditions`, message: `precondition uses unknown parameter ${pre.param}` });
+      if (!(pre.param in a.parameters)) problems.push({ file, path: `actions.${a.name}.preconditions`, message: `предусловието ползва непознат параметър ${pre.param}` });
     }
-    for (const g of a.groups) if (!knownGroup(g)) problems.push({ file, path: `actions.${a.name}.groups`, message: `unknown group ${g}` });
+    for (const g of a.groups) if (!knownGroup(g)) problems.push({ file, path: `actions.${a.name}.groups`, message: `непозната група ${g}` });
   }
   if (problems.length > 0) throw new SchemaLoadError(problems);
 
@@ -435,34 +435,34 @@ export function loadCustomer(files: FileSource, dir: string): CustomerConfig {
   const mfile = `${dir}/mappings.yaml`;
   const ids = new Set<string>();
   for (const m of mappingsFile.mappings) {
-    if (ids.has(m.id)) problems.push({ file: mfile, path: `mappings.${m.id}`, message: "duplicate mapping id" });
+    if (ids.has(m.id)) problems.push({ file: mfile, path: `mappings.${m.id}`, message: "повтарящ се идентификатор на съпоставяне" });
     ids.add(m.id);
     const t = schema.types.get(m.type);
     if (t === undefined) {
-      problems.push({ file: mfile, path: `mappings.${m.id}.type`, message: `unknown type ${m.type}` });
+      problems.push({ file: mfile, path: `mappings.${m.id}.type`, message: `непознат тип ${m.type}` });
       continue;
     }
     for (const p of Object.keys(m.properties)) {
       const prop = t.properties.get(p);
-      if (prop === undefined) problems.push({ file: mfile, path: `mappings.${m.id}.properties.${p}`, message: `${m.type} has no property ${p}` });
-      else if (prop.derived !== undefined) problems.push({ file: mfile, path: `mappings.${m.id}.properties.${p}`, message: `${m.type}.${p} is derived; it cannot be mapped` });
+      if (prop === undefined) problems.push({ file: mfile, path: `mappings.${m.id}.properties.${p}`, message: `${m.type} няма свойство ${p}` });
+      else if (prop.derived !== undefined) problems.push({ file: mfile, path: `mappings.${m.id}.properties.${p}`, message: `${m.type}.${p} е изчислимо; не може да се съпоставя` });
     }
     for (const [l, spec] of Object.entries(m.links)) {
       const link = t.links.get(l);
-      if (link === undefined) problems.push({ file: mfile, path: `mappings.${m.id}.links.${l}`, message: `${m.type} has no link ${l}` });
-      else if (link.to !== spec.type) problems.push({ file: mfile, path: `mappings.${m.id}.links.${l}`, message: `${m.type}.${l} points to ${link.to}, not ${spec.type}` });
+      if (link === undefined) problems.push({ file: mfile, path: `mappings.${m.id}.links.${l}`, message: `${m.type} няма връзка ${l}` });
+      else if (link.to !== spec.type) problems.push({ file: mfile, path: `mappings.${m.id}.links.${l}`, message: `${m.type}.${l} сочи към ${link.to}, а не към ${spec.type}` });
     }
     for (const k of m.identity.matchOn) {
-      if ("key" in k && !t.properties.has(k.key)) problems.push({ file: mfile, path: `mappings.${m.id}.identity`, message: `match key ${k.key} is not a property of ${m.type}` });
+      if ("key" in k && !t.properties.has(k.key)) problems.push({ file: mfile, path: `mappings.${m.id}.identity`, message: `ключът за съвпадение ${k.key} не е свойство на ${m.type}` });
     }
   }
-  for (const id of customer.syncOrder) if (!ids.has(id)) problems.push({ file: `${dir}/customer.yaml`, path: "syncOrder", message: `unknown mapping ${id}` });
+  for (const id of customer.syncOrder) if (!ids.has(id)) problems.push({ file: `${dir}/customer.yaml`, path: "syncOrder", message: `непознато съпоставяне ${id}` });
   for (const b of bindings) {
-    if (!schema.actions.has(b.action)) problems.push({ file: `${dir}/bindings.yaml`, path: `bindings.${b.action}`, message: `no installed pack defines action ${b.action}` });
-    if (!ids.has(b.refresh.mapping)) problems.push({ file: `${dir}/bindings.yaml`, path: `bindings.${b.action}.refresh`, message: `unknown mapping ${b.refresh.mapping}` });
+    if (!schema.actions.has(b.action)) problems.push({ file: `${dir}/bindings.yaml`, path: `bindings.${b.action}`, message: `нито един инсталиран пакет не дефинира действие ${b.action}` });
+    if (!ids.has(b.refresh.mapping)) problems.push({ file: `${dir}/bindings.yaml`, path: `bindings.${b.action}.refresh`, message: `непознато съпоставяне ${b.refresh.mapping}` });
   }
   for (const [dg, gs] of Object.entries(customer.groupMap)) {
-    for (const g of gs) if (!schema.groups.has(g)) problems.push({ file: `${dir}/customer.yaml`, path: `groupMap.${dg}`, message: `unknown platform group ${g}` });
+    for (const g of gs) if (!schema.groups.has(g)) problems.push({ file: `${dir}/customer.yaml`, path: `groupMap.${dg}`, message: `непозната група на платформата ${g}` });
   }
   if (problems.length > 0) throw new SchemaLoadError(problems);
   return { dir, customer, schema, mappings: mappingsFile.mappings, valueMaps: mappingsFile.valueMaps, bindings };
@@ -471,7 +471,7 @@ export function loadCustomer(files: FileSource, dir: string): CustomerConfig {
 /** The platform groups of a persona, from its directory groups through the customer's group map. */
 export function groupsOf(config: CustomerConfig, personaId: string): Set<string> {
   const persona = config.customer.personas.find((p) => p.id === personaId);
-  if (persona === undefined) throw new Error(`Unknown persona ${personaId}`);
+  if (persona === undefined) throw new Error(`Непозната персона ${personaId}`);
   return new Set(persona.directoryGroups.flatMap((g) => config.customer.groupMap[g] ?? []));
 }
 

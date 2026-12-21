@@ -30,7 +30,7 @@ describe("expressions", () => {
     expect(ev('normalizeEik("175074753")')).toBeNull();
   });
   it("refuses an unmapped code instead of dropping it", () => {
-    expect(() => ev('mapValue("channel", "Имейл")')).toThrow(/no entry/);
+    expect(() => ev('mapValue("channel", "Имейл")')).toThrow(/няма стойност/);
   });
 });
 
@@ -44,7 +44,7 @@ describe("schema layering", () => {
       expect.unreachable();
     } catch (error) {
       expect(error).toBeInstanceOf(SchemaLoadError);
-      expect(error instanceof SchemaLoadError ? error.problems[0]?.message : "").toMatch(/already defined by core/);
+      expect(error instanceof SchemaLoadError ? error.problems[0]?.message : "").toMatch(/вече е дефинирано от core/);
     }
   });
   it("points YAML errors at a line", () => {

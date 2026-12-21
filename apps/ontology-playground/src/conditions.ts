@@ -24,7 +24,7 @@ export function resolveMacro(value: string | number | boolean, ctx: MacroContext
   if (value === "$user.branches") return ctx.user?.branches ?? [];
   if (value === "$user.regions") return ctx.user?.regions ?? [];
   if (value === "$user.name") return ctx.user?.name ?? "";
-  throw new Error(`unknown macro ${value}`);
+  throw new Error(`непознат макрос ${value}`);
 }
 
 export type Op = "eq" | "ne" | "in" | "lt" | "lte" | "gt" | "gte" | "contains" | "exists";

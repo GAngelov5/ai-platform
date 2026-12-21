@@ -60,7 +60,7 @@ async function boot(): Promise<void> {
 
 function tenantOf(id: unknown): Tenant {
   const t = typeof id === "string" ? tenants.get(id) : undefined;
-  if (t === undefined) throw new HttpError(404, `unknown customer ${String(id)}`);
+  if (t === undefined) throw new HttpError(404, `непознат клиент ${String(id)}`);
   return t;
 }
 
@@ -184,7 +184,7 @@ async function readBody(req: IncomingMessage): Promise<Body> {
   try {
     return JsonBody.parse(JSON.parse(text));
   } catch (error) {
-    throw new HttpError(400, "body is not JSON", { cause: String(error) });
+    throw new HttpError(400, "тялото на заявката не е JSON", { cause: String(error) });
   }
 }
 
@@ -200,7 +200,7 @@ function parse<S extends z.ZodType>(schema: S, body: unknown): z.infer<S> {
 
 async function validateSchema(t: Tenant, path: string, content: string) {
   const allowed = editableFiles(t).some((f) => f.path === path);
-  if (!allowed) throw new HttpError(400, `${path} is not an editable file`);
+  if (!allowed) throw new HttpError(400, `${path} не е файл, който може да се редактира`);
   const trial: FileSource = { read: (p) => (p === path ? content : files.read(p)) };
   try {
     const config = loadCustomer(trial, t.dir);
@@ -320,10 +320,10 @@ const routes = new Map(Object.entries({
     const b = parse(Bodies.sourceEdit, body);
     const t = tenantOf(b.c);
     const table = t.data.tables.find((x) => x.source === b.source && x.entity === b.entity);
-    if (table === undefined) throw new HttpError(404, "no such table");
+    if (table === undefined) throw new HttpError(404, "няма такава таблица");
     const i = table.records.findIndex((r) => r.id === b.id);
     if (b.delete === true) {
-      if (i < 0) throw new HttpError(404, "no such record");
+      if (i < 0) throw new HttpError(404, "няма такъв запис");
       table.records.splice(i, 1);
     } else if (b.fields !== undefined) {
       const fields = { ...b.fields };
@@ -433,7 +433,7 @@ const routes = new Map(Object.entries({
     const b = parse(C, body);
     try {
       await withTenant(db, tenantOf(b.c).config.customer.id, async (tx) => tx.query("DELETE FROM audit_log WHERE id = (SELECT min(id) FROM audit_log)"));
-      return { refused: false, message: "the delete went through (it should not have)" };
+      return { refused: false, message: "изтриването мина (не трябваше)" };
     } catch (error) {
       return { refused: true, message: error instanceof Error ? error.message : String(error) };
     }
@@ -524,7 +524,7 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
   }
   const route = routes.get(`${req.method ?? "GET"} ${url.pathname}`);
   if (route === undefined) {
-    send(res, 404, { error: "not found" });
+    send(res, 404, { error: "не е намерено" });
     return;
   }
   try {
@@ -539,12 +539,12 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
 }
 
 const started = performance.now();
-process.stdout.write("Ontology playground: generating synthetic data and syncing two customers…\n");
+process.stdout.write("Онтология — площадка: генерирам синтетични данни и синхронизирам двама клиенти…\n");
 await boot();
 createServer((req, res) => {
   void handle(req, res).catch((error: unknown) => {
     send(res, 500, { error: String(error) });
   });
 }).listen(PORT, "127.0.0.1", () => {
-  process.stdout.write(`Ready in ${Math.round(performance.now() - started)} ms → http://localhost:${PORT}\n`);
+  process.stdout.write(`Готово за ${Math.round(performance.now() - started)} ms → http://localhost:${PORT}\n`);
 });
