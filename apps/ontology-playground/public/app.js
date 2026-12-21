@@ -32,7 +32,8 @@ function toast(msg) {
 }
 function busy(btn, fn) {
   return async (...args) => {
-    const label = btn.textContent;
+    // innerHTML, not textContent: some buttons hold markup (the persona name in "Изпълни като").
+    const label = btn.innerHTML;
     btn.disabled = true;
     btn.textContent = "…";
     try {
@@ -41,7 +42,7 @@ function busy(btn, fn) {
       toast(error.message);
     } finally {
       btn.disabled = false;
-      btn.textContent = label;
+      btn.innerHTML = label;
     }
   };
 }
