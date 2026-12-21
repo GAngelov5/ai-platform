@@ -1,0 +1,282 @@
+<!DOCTYPE html>
+<html lang="bg">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Онтология: база и слоеве</title>
+<meta name="claude:search" content="Обяснение на модела на онтологията: диаграма на таблиците в Postgres, слоевете ядро, пакети и клиент, кога се променя ядрото и как нов отрасъл се добавя като пакет. Пример с пакет за отбранително производство. Подобно на ER диаграма с архитектурни бележки.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0e1116);--ink:light-dark(#111418,#eef0f3);--mute:light-dark(#5b6270,#a3abb8);--line:light-dark(#d9dce2,#2c323c);--panel:light-dark(#f4f5f7,#161a21);
+  --red:light-dark(#e6261f,#ff5a4f);--blue:light-dark(#0a5cff,#5b93ff);--amber:light-dark(#b07a00,#ffb400);--green:light-dark(#00a05a,#2fd18a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Figtree,system-ui,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(28px,4vw,56px);padding-left:max(5vw,16px);padding-right:max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+h1{font-weight:800;font-size:clamp(32px,5vw,52px);line-height:1.05;margin:0 0 14px}
+h2{font-weight:800;font-size:clamp(24px,3vw,34px);line-height:1.1;margin:0 0 12px}
+h3{font-weight:800;font-size:19px;margin:22px 0 6px}
+p{margin:6px 0;max-width:72ch}
+.lead{font-size:19px;max-width:66ch}
+.mute{color:var(--mute)}
+code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.88em;background:var(--panel);padding:1px 5px;border-radius:4px;overflow-wrap:anywhere}
+pre{overflow-x:auto;background:var(--panel);padding:12px 14px;border-radius:8px;font-size:13.5px;line-height:1.5}
+.scroll{overflow-x:auto}
+nav.scroll{display:flex;gap:18px;white-space:nowrap;border-block:1px solid var(--line);padding:12px max(5vw,16px);font-weight:600}
+nav a{color:var(--ink);text-decoration:none;flex:none;padding:6px 0}
+nav a:hover{color:var(--blue)}
+html{scroll-padding-top:20px}
+figure{margin:18px 0}
+figure svg{display:block;width:100%;height:auto;max-width:1100px}
+figcaption{color:var(--mute);font-size:14px;margin-top:8px;max-width:80ch}
+.metro{height:10px;background:linear-gradient(90deg,var(--ink) 0 22%,var(--blue) 22% 46%,var(--amber) 46% 64%,var(--green) 64% 82%,var(--red) 82%)}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:18px 36px}
+.layers{display:grid;gap:10px;margin-top:14px}
+.layer{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,2.4fr) minmax(0,1.3fr);gap:14px;align-items:start;border-left:8px solid var(--c);padding:10px 0 10px 14px;background:var(--panel);border-radius:0 8px 8px 0}
+.layer b{font-weight:800;font-size:17px;display:block}
+.freq{height:10px;background:var(--line);border-radius:5px;overflow:hidden;margin-top:6px}
+.freq i{display:block;height:100%;background:var(--c)}
+@media(max-width:700px){.layer{grid-template-columns:1fr}}
+ol.steps{list-style:none;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:12px;margin:14px 0}
+ol.steps li{border-top:6px solid var(--c);padding-top:10px}
+ol.steps b{display:block;font-weight:800}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{text-align:left;vertical-align:top;padding:8px 10px;border-bottom:1px solid var(--line)}
+th{color:var(--mute);font-weight:600}
+.dot{display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--c);margin-right:6px}
+.warn{border-left:6px solid var(--amber);background:var(--panel);padding:12px 16px;border-radius:0 8px 8px 0;margin:14px 0}
+.alert{border-left:6px solid var(--red);background:var(--panel);padding:12px 16px;border-radius:0 8px 8px 0;margin:14px 0}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mute)}.stack td:empty{display:none}}
+svg text{font-family:Figtree,system-ui,sans-serif}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<div class="metro"></div>
+<header class="band"><div class="wrap">
+  <h1>Онтологията: база и слоеве</h1>
+  <p class="lead"><b>Схемата на базата е една и съща за всеки отрасъл.</b> Нов отрасъл идва като нов <b>пакет</b> в YAML, не като нови таблици. Ядрото се променя рядко, само чрез добавяне и само за неща, които има всеки бизнес. Отбранително производство би било нов пакет. Вероятно ще изисква и малко разширение на <b>метамодела</b> (нива на достъп), но не и на ядрото.</p>
+  <p class="mute">Диаграмата е по площадката (<code>apps/ontology-playground/src/store.ts</code>). Таблицата <code>ontology_source_records</code> в нея е това, което планът нарича <code>ontology_identities</code>.</p>
+</div></header>
+<nav class="scroll" aria-label="Раздели">
+  <a href="#baza">Базата</a><a href="#sloeve">Слоевете</a><a href="#yadro">Кога се пипа ядрото</a><a href="#otbrana">Пример: отбрана</a><a href="#chestno">Какво още не е наред</a>
+</nav>
+
+<section class="band" id="baza"><div class="wrap">
+  <h2>Базата: седем таблици, нито една на тип</h2>
+  <p>Всеки обект от всеки тип е ред в <code>ontology_objects</code>, със свойствата в <code>doc jsonb</code>. Всяка връзка е ред в <code>ontology_links</code>. Нов тип или ново свойство в YAML не прави миграция. Генерират се само индекси за свойствата с <code>indexed: true</code>.</p>
+  <figure>
+    <div class="scroll">
+    <svg viewBox="0 0 1000 620" role="img" aria-label="Диаграма на таблиците: ontology_objects в центъра; ontology_links сочи към него с два външни ключа; ontology_source_records, ontology_events, notices и action_proposals сочат към обекти логически; audit_log е само за добавяне.">
+      <defs>
+        <marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker>
+        <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="var(--red)"/></marker>
+      </defs>
+      <g id="er" fill="none" stroke="currentColor"></g>
+    </svg>
+    </div>
+    <figcaption>Плътна стрелка е истински външен ключ: връзките сочат към обекти, на ниво дял на клиента. Пунктирът е логическа препратка по <code>pk</code>. Червеното е кръстосаната таблица: ключ от която и да е система → обект. Всяка таблица има и <code>customer_id</code>, разделена е по клиент (<code>PARTITION BY LIST</code>) и е под защита на ниво ред.</figcaption>
+  </figure>
+  <div class="grid">
+    <div>
+      <h3>Какво се генерира при нов клиент</h3>
+      <p>По един дял на всяка таблица, външните ключове връзка → обект в рамките на дяла, индекс по тип и статистики за връзките. Това е всичко: клиентът не носи свои таблици.</p>
+    </div>
+    <div>
+      <h3>Какво се генерира при нов тип</h3>
+      <p>Нищо в схемата. За всяко свойство с <code>indexed: true</code> се прави частичен индекс по израз: <code>((doc-&gt;&gt;'eik')) WHERE type_id = 'Organization'</code>. Таб „Схема“ го показва като „Нов DDL“.</p>
+    </div>
+    <div>
+      <h3>Защо не таблица на тип</h3>
+      <p>Тогава всеки пакет и всяко разширение на клиент е миграция. Пакетите престават да са данни, които модел или човек може да предложи и валидира.</p>
+    </div>
+  </div>
+</div></section>
+
+<section class="band" id="sloeve" style="background:var(--panel)"><div class="wrap">
+  <h2>Пет нива и колко често се променя всяко</h2>
+  <p>Отдолу нагоре: колкото по-ниско е нивото, толкова по-рядко се пипа и толкова по-скъпо е.</p>
+  <div class="layers" id="layers"></div>
+</div></section>
+
+<section class="band" id="yadro"><div class="wrap">
+  <h2>Ядрото се променя, но рядко и само чрез добавяне</h2>
+  <p>„Никога“ е твърде силно. Ядрото е общият речник, през който пакетите се свързват помежду си. Ако два пакета имат нужда от едно и също понятие, то трябва да е на едно място.</p>
+  <div class="grid">
+    <div>
+      <h3>Тип или свойство влиза в ядрото, когато</h3>
+      <ol>
+        <li><b>Поне два независими пакета</b> имат нужда от него и иначе биха го дефинирали два пъти.</li>
+        <li><b>Смисълът е еднакъв във всеки отрасъл.</b> „Организация“ означава едно и също при дилър на техника и при завод.</li>
+        <li><b>Идентифицира се с бизнес ключ</b> (ЕИК, сериен номер), не със системен.</li>
+      </ol>
+      <p>Кандидати, които вероятно ще дойдат: <b>Document</b> (прикачени файлове във всеки пакет) и <b>Contract</b> (има го в продажби, доставки и отбрана).</p>
+    </div>
+    <div>
+      <h3>Как се променя</h3>
+      <p><b>Минорна версия:</b> само добавяне — нов незадължителен атрибут, нов тип, нова връзка. Нищо не се преименува и не се маха. Пакетите продължават да работят.</p>
+      <p><b>Мажорна версия:</b> всичко, което чупи. Клиентите са заковани на версия (<code>extends: [core@1, …]</code>) и минават на новата съзнателно, с проверка от loader-а.</p>
+      <h3>Какво никога не влиза в ядрото</h3>
+      <p>Системни идентификатори (решение 8 в плана), списъци със стойности за конкретен отрасъл, понятия на един работен процес.</p>
+    </div>
+  </div>
+  <h3>Пътят нагоре: от клиент към ядро</h3>
+  <ol class="steps" id="steps"></ol>
+</div></section>
+
+<section class="band" id="otbrana" style="background:var(--panel)"><div class="wrap">
+  <h2>Пример: отбранително производство е нов пакет</h2>
+  <p>Нищо в базата не се променя. Пакетът <code>defense-manufacturing</code> добавя свои типове. Те се връзват към ядрото (организации, продукти) и към вече съществуващите пакети „Доставки“ и „Финанси“, които се преизползват такива, каквито са.</p>
+  <figure>
+    <div class="scroll">
+    <svg viewBox="0 0 1000 440" role="img" aria-label="Нов пакет за отбранително производство в средата: лиценз за износ, сертификат за краен ползвател, договор, сериен артикул, пратка, производствена поръчка, партида и проверка. Вляво типовете от ядрото, вдясно типовете от съществуващите пакети. Стрелките показват връзките.">
+      <g id="def" fill="none" stroke="currentColor"></g>
+    </svg>
+    </div>
+    <figcaption>Червено е новият пакет, черно е ядрото, синьо са съществуващите пакети. Всяка стрелка е връзка, дефинирана в новия пакет: нито ядрото, нито другите пакети се променят.</figcaption>
+  </figure>
+  <h3>Какво отива къде</h3>
+  <div class="scroll">
+  <table class="stack">
+    <thead><tr><th>Ниво</th><th>Какво добавя отбраната</th><th>Защо там</th></tr></thead>
+    <tbody id="where"></tbody>
+  </table>
+  </div>
+  <div class="warn"><b>Къде отбраната наистина пипа нещо отдолу.</b> Не в ядрото, а в метамодела. Днес класификациите са три: вътрешно, поверително, лични данни. За контролирани изделия ще трябва поне ниво „контролирано“ и правило за редове по допуск на потребителя: да вижда само проектите, по които е допуснат, и нива до своето.
+  <ul>
+    <li><b>По проекти:</b> вече се изразява със сегашните правила за редове, както Иван вижда само своя клон.</li>
+    <li><b>По нива</b> (ниво на изделието ≤ ниво на допуска): вероятно иска ново сравнение в правилата.</li>
+  </ul>
+  Това е версия на метамодела, която важи за всички. Затова се прави веднъж и добре, а не за един клиент.</div>
+</div></section>
+
+<section class="band" id="chestno"><div class="wrap">
+  <h2>Какво в ядрото на площадката още не спазва правилото</h2>
+  <p>Като прегледах ядрото с тези критерии, освен <code>sapCustomerNo</code> намерих още две отраслови неща.</p>
+  <div class="scroll">
+  <table class="stack">
+    <thead><tr><th>Какво</th><th>Проблем</th><th>Къде трябва да е</th></tr></thead>
+    <tbody id="debt"></tbody>
+  </table>
+  </div>
+  <div class="alert">Ако ще правим пакет за друг отрасъл, първо трябва да се изчистят първите два реда. Иначе завод за боеприпаси ще наследи категории „трактор“ и „комбайн“.</div>
+</div></section>
+
+<script>
+{
+const NS="http://www.w3.org/2000/svg";
+const add=(g,tag,attrs,text)=>{const e=document.createElementNS(NS,tag);for(const k in attrs)e.setAttribute(k,attrs[k]);if(text!==undefined)e.textContent=text;g.appendChild(e);return e;};
+
+// ---------- ER diagram ----------
+const T=[
+  {id:"links",x:20,y:40,w:260,c:"currentColor",name:"ontology_links",cols:["from_type","from_pk","link","to_type","to_pk","mapping_id","source_key"],note:"PK (from_pk, link, to_pk)"},
+  {id:"obj",x:360,y:40,w:280,c:"var(--blue)",name:"ontology_objects",cols:["type_id","pk","doc  jsonb","provenance  jsonb","hash","synced_at","schema_version","tombstoned_at"],note:"PK (customer_id, pk)"},
+  {id:"src",x:740,y:40,w:245,c:"var(--red)",name:"ontology_source_records",cols:["mapping_id","source","entity","source_key","pk","state","hash","problem","candidates","resolution","seen_at"],note:""},
+  {id:"ev",x:20,y:330,w:260,c:"currentColor",name:"ontology_events",cols:["id","at","run_id","kind","type_id","pk","changed"],note:"за абонаменти"},
+  {id:"no",x:360,y:330,w:280,c:"currentColor",name:"notices",cols:["id","at","groups","text","pk"],note:""},
+  {id:"ap",x:740,y:330,w:245,c:"currentColor",name:"action_proposals",cols:["id","action","actor","params","effect","idempotency_key","hash","state","result","created_at"],note:""},
+  {id:"au",x:360,y:480,w:280,c:"currentColor",name:"audit_log",cols:["id","at","actor","kind","detail"],note:"само за добавяне (тригер)"}
+];
+const er=document.getElementById("er");
+const rowY=(t,i)=>t.y+30+i*17+8;
+for(const t of T){
+  const h=30+t.cols.length*17+6;
+  add(er,"rect",{x:t.x,y:t.y,width:t.w,height:h,rx:6,"stroke-width":t.c==="currentColor"?1.2:2.4,stroke:t.c});
+  add(er,"line",{x1:t.x,y1:t.y+26,x2:t.x+t.w,y2:t.y+26,"stroke-width":1});
+  add(er,"text",{x:t.x+10,y:t.y+18,fill:t.c,stroke:"none","font-size":14,"font-weight":800},t.name);
+  if(t.note)add(er,"text",{x:t.x+t.w-8,y:t.y+18,fill:"currentColor",stroke:"none","font-size":11,"text-anchor":"end",opacity:.65},t.note);
+  t.cols.forEach((c,i)=>add(er,"text",{x:t.x+12,y:t.y+30+i*17+12,fill:"currentColor",stroke:"none","font-size":12.5,"font-weight":c==="pk"||c.endsWith("_pk")||c==="source_key"&&t.id==="src"?800:400},c));
+}
+const by=Object.fromEntries(T.map(t=>[t.id,t]));
+const path=(d,o={})=>add(er,"path",{d,"stroke-width":o.w??1.6,"stroke-dasharray":o.dash?"5 4":"",stroke:o.c??"currentColor","marker-end":o.c?"url(#arr)":"url(#ar)"});
+const lab=(x,y,s,o={})=>add(er,"text",{x,y,fill:o.c??"currentColor",stroke:"none","font-size":11.5,"text-anchor":o.a??"middle","font-weight":o.b?800:400},s);
+const o=by.obj,l=by.links,s=by.src;
+path(`M280 ${rowY(l,1)} H356`);lab(318,rowY(l,1)-6,"FK");
+path(`M280 ${rowY(l,4)} H318 V${rowY(o,1)+5} H356`);lab(300,rowY(l,4)+14,"FK");
+path(`M740 ${rowY(s,4)} H690 V${rowY(o,1)} H644`,{c:"var(--red)",w:2.2,dash:true});lab(690,rowY(s,4)+18,"ключ → обект",{c:"var(--red)",b:true});
+const ob=40+30+8*17+6;
+path(`M150 330 V${ob+34} H440 V${ob+4}`,{dash:true});lab(250,ob+28,"pk на променения обект");
+path(`M500 330 V${ob+4}`,{dash:true});lab(506,312,"pk",{a:"start"});
+path(`M862 330 V${ob+84} H600 V${ob+4}`,{dash:true});lab(740,ob+78,"params сочат обекти");
+lab(500,612,"Всяка таблица: customer_id · PARTITION BY LIST (customer_id) · защита на ниво ред по app.customer_id",{});
+
+// ---------- layers ----------
+const L=[
+  {c:"var(--red)",n:"Клиент",t:"customers/agro/*.yaml",d:"Разширения само за този клиент, съпоставяния към неговите системи, връзки за запис обратно, групи и персони.",who:"Внедряване, при всеки клиент",f:95},
+  {c:"var(--amber)",n:"Пакети",t:"packs/field-sales.yaml, finance.yaml…",d:"Един отрасъл или функция: типове, връзки, действия, въпроси за компетентност. Разширяват ядрото и други пакети, никога не ги променят.",who:"Продукт, при всеки нов отрасъл",f:60},
+  {c:"var(--ink)",n:"Ядро",t:"packs/core.yaml",d:"Общият речник: Organization, Person, Product, Settlement. Ще дойдат Document и Contract.",who:"Рядко, само чрез добавяне",f:18},
+  {c:"var(--blue)",n:"Метамодел",t:"src/metamodel.ts",d:"Какво изобщо може да се каже в YAML: видове свойства, класификации, правила за редове, предусловия, изчислими свойства.",who:"Платформа, при нов вид правило",f:8},
+  {c:"var(--green)",n:"Схема на базата",t:"src/store.ts",d:"Седемте таблици, деловете, защитата на ниво ред. Не зависи от отрасъла.",who:"Почти никога",f:3}
+];
+document.getElementById("layers").innerHTML=L.map(x=>`<div class="layer" style="--c:${x.c}"><div><b>${x.n}</b><code>${x.t}</code></div><div>${x.d}</div><div><span class="mute">${x.who}</span><div class="freq" aria-hidden="true"><i style="width:${x.f}%"></i></div></div></div>`).join("");
+
+// ---------- promotion steps ----------
+const P=[
+  {c:"var(--red)",b:"Разширение на клиент",t:"Свойство или тип, нужен на един клиент, в неговия YAML."},
+  {c:"var(--amber)",b:"Пакет",t:"Същото е нужно на 2–3 клиента от отрасъла: качва се в пакет (B4 в плана)."},
+  {c:"var(--ink)",b:"Ядро",t:"Нужно е на два независими пакета и смисълът е общ: минорна версия на ядрото."},
+  {c:"var(--blue)",b:"Метамодел",t:"Нов вид правило, нужен на много пакети: версия на метамодела и миграция на loader-а."}
+];
+document.getElementById("steps").innerHTML=P.map(x=>`<li style="--c:${x.c}"><b>${x.b}</b>${x.t}</li>`).join("");
+
+// ---------- defense diagram ----------
+const D=document.getElementById("def");
+const box=(x,y,w,label,c,sub)=>{add(D,"rect",{x,y,width:w,height:44,rx:6,stroke:c,"stroke-width":2});add(D,"text",{x:x+w/2,y:y+(sub?19:27),fill:"currentColor",stroke:"none","font-size":13.5,"font-weight":800,"text-anchor":"middle"},label);if(sub)add(D,"text",{x:x+w/2,y:y+35,fill:"currentColor",stroke:"none","font-size":11,"text-anchor":"middle",opacity:.7},sub);};
+const arrow=(d,label,lx,ly,anchor="middle")=>{add(D,"path",{d,"stroke-width":1.5,"marker-end":"url(#ar2)"});add(D,"text",{x:lx,y:ly,fill:"currentColor",stroke:"none","font-size":11.5,"text-anchor":anchor},label);};
+const defs=add(D,"defs",{});const m=add(defs,"marker",{id:"ar2",viewBox:"0 0 10 10",refX:9,refY:5,markerWidth:7,markerHeight:7,orient:"auto"});add(m,"path",{d:"M0 0L10 5L0 10z",fill:"currentColor",stroke:"none"});
+add(D,"text",{x:40,y:36,fill:"currentColor",stroke:"none","font-size":13,"font-weight":800},"ядро");
+add(D,"rect",{x:262,y:20,width:476,height:400,rx:10,stroke:"var(--red)","stroke-width":2,"stroke-dasharray":"6 5"});
+add(D,"text",{x:500,y:42,fill:"var(--red)",stroke:"none","font-size":13,"font-weight":800,"text-anchor":"middle"},"пакет defense-manufacturing (нов)");
+add(D,"text",{x:790,y:36,fill:"currentColor",stroke:"none","font-size":13,"font-weight":800},"съществуващи пакети");
+box(40,60,170,"Organization","currentColor","+ country, isGovernment");
+box(40,150,170,"Person","currentColor");
+box(40,240,170,"Product","currentColor","+ controlCategory");
+box(40,330,170,"Settlement","currentColor");
+box(290,70,180,"ExportLicence","var(--red)","лиценз за износ");
+box(290,150,180,"EndUserCertificate","var(--red)","краен ползвател");
+box(290,230,180,"Contract","var(--red)","договор / търг");
+box(290,310,180,"SerialisedItem","var(--red)","сериен артикул");
+box(540,70,180,"Shipment","var(--red)","пратка");
+box(540,150,180,"ProductionOrder","var(--red)","произв. поръчка");
+box(540,230,180,"Lot","var(--red)","партида");
+box(540,310,180,"Inspection","var(--red)","проверка");
+box(790,60,170,"Invoice","var(--blue)","финанси");
+box(790,150,170,"GoodsReceipt","var(--blue)","доставки");
+box(790,240,170,"Supplier","var(--blue)","доставки");
+box(790,330,170,"PurchaseOrder","var(--blue)","доставки");
+arrow("M290 86 L212 74","за",250,72);
+arrow("M290 170 L212 90","издаден от",234,140,"end");
+arrow("M290 250 L212 98","клиент",242,232);
+arrow("M290 334 L212 264","модел",246,312);
+arrow("M540 92 H472","по лиценз",506,86);
+arrow("M556 114 L470 318","съдържа",506,190,"end");
+arrow("M630 230 V196","от поръчка",640,216,"start");
+arrow("M470 340 L540 258","от партида",512,306,"start");
+arrow("M630 310 V276","проверява",640,296,"start");
+arrow("M720 86 H788","фактура",754,80);
+arrow("M720 170 L788 174","материали",754,166);
+}
+</script>
+<script>
+{
+const W=[
+  ["Схема на базата","Нищо.","Типовете са данни в doc jsonb; индексите се генерират от YAML."],
+  ["Метамодел","Класификация „контролирано“; правило за редове по допуск (проект и ниво); вероятно одит и на четенията.","Нов вид правило, не нов тип. Ще потрябва и на други регулирани отрасли (фармация, енергетика)."],
+  ["Ядро","Вероятно нищо. Ако Contract още не е в ядрото, това е поводът: вече го искат продажби, доставки и отбрана.","Общо понятие за много пакети, минорна версия."],
+  ["Пакет defense-manufacturing","ExportLicence, EndUserCertificate, Contract, SerialisedItem, Shipment, ProductionOrder, Lot, Inspection; разширения Organization.country и Product.controlCategory; действия като „поискай лиценз“ и „запиши проверка“; въпроси за компетентност („кои пратки нямат валиден сертификат за краен ползвател?“).","Понятия на отрасъла. Разширенията на ядрото са само добавяне."],
+  ["Клиент","Съпоставяния към неговите ERP, MES и регистър на лицензите; групи (износ, качество, производство); кои проекти кой вижда.","Различно при всеки завод."]
+];
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[c]);
+document.getElementById("where").innerHTML=W.map(r=>`<tr>${r.map((c,i)=>`<td>${i===0?`<b>${esc(c)}</b>`:esc(c)}</td>`).join("")}</tr>`).join("");
+const B=[
+  ["codeList ProductCategory","Стойностите са tractor, combine, baler, seeder… — категории на селскостопанска техника.","В пакета „Продукти“ или при клиента. Ядрото може да има празен списък, който слоевете допълват."],
+  ["codeList Region","Списък с български области.","В пакет за държава (bg) или при клиента."],
+  ["Organization.eik","ЕИК е български идентификатор. Добре е, докато всички клиенти са в България.","При първия чуждестранен клиент: общо registrationId + country в ядрото, а ЕИК в пакета bg."]
+];
+document.getElementById("debt").innerHTML=B.map(r=>`<tr>${r.map((c,i)=>`<td>${i===0?`<code>${esc(c)}</code>`:esc(c)}</td>`).join("")}</tr>`).join("");
+}
+</script>
+</body>
+</html>
