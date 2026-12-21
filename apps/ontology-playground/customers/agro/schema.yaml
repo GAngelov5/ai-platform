@@ -1,6 +1,10 @@
 # Customer extension for the synthetic machinery dealer. Adds, never edits.
 customer: cust_agro
-extends: [core@1, field-sales@1, products@1, procurement@1, finance@1]
+extends: [core@1, bg@1, field-sales@1, products@1, procurement@1, finance@1]
+
+codeLists:
+  # The dealer's own catalogue categories: agricultural machinery is this business, not core.
+  ProductCategory: { add: [tractor, combine, baler, forage-harvester, seeder, sprayer, plough] }
 
 extend:
   Organization:

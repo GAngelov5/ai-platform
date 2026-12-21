@@ -133,7 +133,14 @@ export const PackFileSchema = z.strictObject({
   label: LabelSchema,
   description: LabelSchema.optional(),
   groups: z.array(z.strictObject({ id: GroupIdSchema, label: LabelSchema })).default([]),
-  codeLists: z.record(IdentSchema, z.strictObject({ values: z.array(z.string()).min(1) })).default({}),
+  /**
+   * `values` defines a list; an empty one is open: core names the concept and a later layer
+   * (a country pack, an industry pack, the customer) supplies the values. `add` extends a list
+   * defined by an earlier layer.
+   */
+  codeLists: z
+    .record(IdentSchema, z.union([z.strictObject({ values: z.array(z.string()) }), z.strictObject({ add: z.array(z.string()).min(1) })]))
+    .default({}),
   types: z.record(IdentSchema, TypeDefSchema).default({}),
   extend: z.record(IdentSchema, ExtendDefSchema).default({}),
   actions: z.record(IdentSchema, ActionDefSchema).default({}),

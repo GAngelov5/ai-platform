@@ -1,0 +1,14 @@
+# Country pack for Bulgaria: national facts that are not true elsewhere.
+# Today the regions (области); the ЕИК moves here when the first customer outside Bulgaria comes.
+pack: bg
+version: 1.0.0
+label: { en: Bulgaria, bg: България }
+description:
+  en: National reference data for Bulgaria. Installed by every customer operating in Bulgaria.
+  bg: Национални справочни данни за България. Инсталира се от всеки клиент, който работи в България.
+
+codeLists:
+  Region:
+    add: [Благоевград, Бургас, Варна, Велико Търново, Видин, Враца, Габрово, Добрич, Кърджали, Кюстендил,
+          Ловеч, Монтана, Пазарджик, Перник, Плевен, Пловдив, Разград, Русе, Силистра, Сливен, Смолян,
+          София-град, Софийска, Стара Загора, Търговище, Хасково, Шумен, Ямбол]

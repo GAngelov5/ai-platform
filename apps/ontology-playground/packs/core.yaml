@@ -8,10 +8,10 @@ description:
   bg: Организации, хора, места и продукти. Общи за всеки клиент и отрасъл.
 
 codeLists:
-  Region:
-    values: [София-град, Пловдив, Хасково, Стара Загора, Пазарджик, Бургас, Сливен, Ямбол, Кърджали]
-  ProductCategory:
-    values: [tractor, combine, baler, forage-harvester, seeder, sprayer, plough]
+  # Open lists: core names the concept and nothing else. Values are national or industry
+  # facts, so they come from a country pack (Region from bg), an industry pack or the customer.
+  Region: { values: [] }
+  ProductCategory: { values: [] }
 
 types:
   Settlement:

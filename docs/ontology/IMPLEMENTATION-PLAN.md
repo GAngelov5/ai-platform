@@ -105,6 +105,32 @@ action lands (`recordVisit` → Airtable for Rapid).
      core property and has been moved to the crosswalk. Objects, links,
      review and quarantine counts stayed identical, and all 21 competency
      questions still pass.
+9. **Core holds concepts, not national or industry values.** A type, a
+   property or a code list enters core only when (a) at least two
+   independent packs need it, (b) it means the same in every industry, and
+   (c) it is identified by a business key, not a system key. Core changes
+   only by adding (a minor version); anything that breaks is a major version
+   that customers move to on purpose (`extends: [core@1, …]`).
+   - **Open code lists.** Core may name a list without values
+     (`Region: { values: [] }`, `ProductCategory: { values: [] }`). A later
+     layer adds them with `{ add: [...] }`: a country pack, an industry pack
+     or the customer.
+   - **Country packs.** National facts live in a pack per country, starting
+     with `bg`: the 28 regions now, the ЕИК when the first customer outside
+     Bulgaria comes (core then gets a neutral `registrationId` + `country`).
+   - **Industry values stay out of core.** Machinery categories (tractor,
+     combine, baler…) belong to the dealer or a machinery pack; a fertilizer
+     distributor adds fertilizer, seed and crop protection. A new industry,
+     such as defense manufacturing, is a new pack; where it needs a new kind
+     of rule (a "controlled" classification, row rules by clearance), that is
+     a metamodel version, not a core change.
+   - **Promotion path.** Customer extension → pack once 2–3 customers need
+     it (B4) → core once two independent packs need it. Likely next core
+     candidates: `Document` and `Contract`.
+   - **Proven in the playground:** core no longer carries the Bulgarian
+     regions or the machinery categories. Objects, links and review counts
+     stayed identical and all 21 competency questions still pass; before
+     the change the fertilizer customer inherited "tractor" and "combine".
 
 ## How each step runs in the harness
 
@@ -169,7 +195,11 @@ O0 ─► O1 ─► O2 ─┬─► O3 ─┬─► O5 ─► O6 ─► O8 ─�
     identifier. Pack review checks every new `…Id`/`…No` property against
     the "would it exist without that system?" test.
   - The core pack: Organization (`eik` validated with the EIK checksum, 9 or
-    13 digits; name; normalized name), Person, Document.
+    13 digits; name; normalized name), Person, Document, and open code lists
+    without values (decision 9).
+  - The `bg` country pack: the regions now, the ЕИК later. Pack files may
+    define a list (`values`, empty means open) or add to an earlier layer's
+    list (`add`).
   - `normalizeOrgName` for Bulgarian company names (ООД/ЕООД/АД suffixes,
     quotes, case, Latin and Cyrillic look-alikes). Needed by O4's duplicate
     check (the five "Златно зърно" companies).
@@ -372,6 +402,10 @@ model can propose.
 - **The shared Airtable accounts** make "who visited" unreliable in the
   source. `salesRep` comes from the platform sign-in (O6), and historic
   records without it stay "unknown" rather than guessed.
+- **Domain values leaking into core.** A list of regions or product
+  categories put in core "for now" is inherited by every customer in every
+  industry. Decision 9 keeps core to concepts; pack review rejects values
+  that are true only for one country or industry.
 - **Integration keys leaking into the model.** Adding `sapCustomerNo`,
   `salesforceId`, … to core types feels quick and stops scaling at the
   second or third connector. Decision 8 keeps them in the crosswalk; the

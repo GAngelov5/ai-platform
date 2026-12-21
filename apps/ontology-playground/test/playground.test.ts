@@ -62,6 +62,14 @@ describe("schema layering", () => {
     expect(org?.properties.has("eik")).toBe(true);
     expect(org?.properties.has("sapCustomerNo")).toBe(false);
   });
+  it("keeps national and industry values out of core", () => {
+    const agro = loadCustomer(disk, "customers/agro").schema;
+    const fert = loadCustomer(disk, "customers/fert").schema;
+    // Regions come from the bg pack, categories from each customer.
+    expect(agro.codeLists.get("Region")).toHaveLength(28);
+    expect(agro.codeLists.get("ProductCategory")).toContain("combine");
+    expect(fert.codeLists.get("ProductCategory")).toEqual(["fertilizer", "seed", "crop-protection"]);
+  });
   it("refuses write-back to SAP in the gap check", () => {
     const gaps = gapCheck(loadCustomer(disk, "customers/agro"));
     expect(gaps.find((g) => g.action === "confirmGoodsReceipt")?.status).toBe("refused");

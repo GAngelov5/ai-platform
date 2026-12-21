@@ -1,9 +1,8 @@
 # Customer extension for the synthetic fertilizer distributor: the same field-sales pack, another business.
 customer: cust_fert
-extends: [core@1, field-sales@1]
+extends: [core@1, bg@1, field-sales@1]
 
 codeLists:
-  Region: { add: [Добрич, Варна, Шумен, Русе] }
   ProductCategory: { add: [fertilizer, seed, crop-protection] }
 
 types:
