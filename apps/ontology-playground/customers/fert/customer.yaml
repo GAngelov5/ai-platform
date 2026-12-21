@@ -1,0 +1,21 @@
+# Synthetic customer: a fertilizer and seed distributor in the north-east. Every name and number is made up.
+id: cust_fert
+name: Фертилис Демо ЕООД
+description:
+  en: A fertilizer and seed distributor. Airtable with English field names and ISO dates; no ERP connector yet.
+  bg: Дистрибутор на торове и семена. Airtable с английски имена на полетата; още без ERP.
+
+groupMap:
+  grp-sales: [field-sales.rep]
+  grp-sales-lead: [field-sales.manager]
+  grp-it: [platform.admin]
+
+personas:
+  - { id: georgi, name: Георги Стоянов, title: { en: "Sales rep, Dobrich", bg: "Търговец, Добрич" }, directoryGroups: [grp-sales], attributes: { branches: [Добрич], regions: [Добрич] } }
+  - { id: vesela, name: Весела Танева, title: { en: Sales lead, bg: Ръководител продажби }, directoryGroups: [grp-sales-lead], attributes: { branches: [Добрич, Варна, Шумен, Русе] } }
+  - { id: it, name: IT, title: { en: IT admin (no content access), bg: ИТ (без достъп до съдържание) }, directoryGroups: [grp-it] }
+
+syncOrder: [settlements, crops, price-list, reps, accounts, visit-log]
+
+extractors:
+  - { id: interests, from: Visit, property: summary, produces: Interest, role: fast }

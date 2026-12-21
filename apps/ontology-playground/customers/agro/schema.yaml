@@ -1,0 +1,25 @@
+# Customer extension for the synthetic machinery dealer. Adds, never edits.
+customer: cust_agro
+extends: [core@1, field-sales@1, products@1, procurement@1, finance@1]
+
+extend:
+  Organization:
+    properties:
+      farmedAreaHa: { type: number, label: { en: Farmed area (ha), bg: Обработваема земя (ха) } }
+      declaredStatus: { type: string, indexed: true, label: { en: Status declared in the CRM, bg: Статус в CRM } }
+    derived:
+      isExistingCustomer:
+        fn: exists
+        over: { from: Sale, link: to }
+        where: { soldOn: { gte: $today-1095d } }
+        label: { en: Bought a machine in the last 3 years, bg: Купил машина през последните 3 години }
+  # Reps ask "who owns an old combine near me?": the dealer lets sales see machines and service orders.
+  Machine:
+    visibleTo: [field-sales.rep, field-sales.manager, field-sales.marketing]
+  ServiceOrder:
+    visibleTo: [field-sales.rep, field-sales.manager]
+  Sale:
+    visibleTo: [field-sales.marketing]
+
+narrow:
+  Visit.branch: { required: true }

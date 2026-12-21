@@ -1,0 +1,64 @@
+# Products pack: serialized machines in the field and the service done on them.
+pack: products
+version: 1.0.0
+label: { en: Products and service, bg: Продукти и сервиз }
+description:
+  en: Machines by serial number, their owners, and service orders. A candidate "machinery dealer" pack.
+  bg: Машини по сериен номер, собственици и сервизни поръчки.
+
+groups:
+  - { id: products.service, label: { en: Service coordinator, bg: Сервизен координатор } }
+
+codeLists:
+  ServiceKind: { values: [warranty, repair, inspection] }
+  ServiceStatus: { values: [open, closed] }
+
+types:
+  Machine:
+    kind: thing
+    label: { en: Machine, bg: Машина }
+    description: { en: "One machine, keyed by material and serial number, from the ERP.", bg: "Една машина по материал и сериен номер, от ERP." }
+    key: [serialNo]
+    visibleTo: [products.service]
+    properties:
+      serialNo: { type: string, indexed: true, required: true, label: { en: Serial no., bg: Сериен номер } }
+      deliveredOn: { type: date, indexed: true, label: { en: Delivered on, bg: Доставена на } }
+      warrantyUntil: { type: date, indexed: true, label: { en: Warranty until, bg: Гаранция до } }
+    links:
+      ofProduct: { to: Product, label: { en: of product, bg: модел } }
+      ownedBy: { to: Organization, label: { en: owned by, bg: собственик } }
+    derived:
+      lastServiceOn:
+        fn: max
+        over: { from: ServiceOrder, link: onMachine }
+        property: openedOn
+        label: { en: Last service, bg: Последен сервиз }
+
+  ServiceOrder:
+    kind: event
+    label: { en: Service order, bg: Сервизна поръчка }
+    key: [orderNo]
+    visibleTo: [products.service]
+    properties:
+      orderNo: { type: string, indexed: true, required: true, label: { en: Order no., bg: Номер } }
+      openedOn: { type: date, indexed: true, required: true, label: { en: Opened on, bg: Открита на } }
+      kind: { type: code, list: ServiceKind, indexed: true, label: { en: Kind, bg: Вид } }
+      status: { type: code, list: ServiceStatus, indexed: true, label: { en: Status, bg: Статус } }
+      shortText: { type: string, classification: confidential, visibleTo: [products.service], label: { en: Short text, bg: Описание } }
+    links:
+      onMachine: { to: Machine, label: { en: on machine, bg: на машина } }
+
+extend:
+  Product:
+    visibleTo: [products.service]
+    derived:
+      installedBase:
+        fn: count
+        over: { from: Machine, link: ofProduct }
+        label: { en: Installed base, bg: Инсталирана база }
+  Organization:
+    visibleTo: [products.service]
+    grants:
+      phone: [products.service]
+  Settlement:
+    visibleTo: [products.service]

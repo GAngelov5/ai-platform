@@ -1,0 +1,141 @@
+# Procurement pack: suppliers, purchase orders, goods receipts and supplier rebates.
+pack: procurement
+version: 1.0.0
+label: { en: Procurement, bg: Доставки }
+description:
+  en: What was ordered from whom, what arrived, and which supplier rebates are still to claim. Purchase prices stay with procurement and finance.
+  bg: Какво е поръчано, какво е пристигнало и кои отстъпки от доставчици предстоят. Доставните цени са само за доставки и финанси.
+
+groups:
+  - { id: procurement.buyer, label: { en: Buyer, bg: Снабдител } }
+
+codeLists:
+  PoStatus: { values: [ordered, confirmed, shipped, received, cancelled] }
+  RebateStatus: { values: [open, claimed, expired] }
+  RequestStatus: { values: [requested, approved, ordered] }
+
+types:
+  Supplier:
+    kind: party
+    label: { en: Supplier, bg: Доставчик }
+    key: [vatNo]
+    visibleTo: [procurement.buyer]
+    properties:
+      name: { type: string, indexed: true, required: true, label: { en: Name, bg: Наименование } }
+      vatNo: { type: string, indexed: true, label: { en: VAT no., bg: ДДС номер } }
+      country: { type: string, indexed: true, label: { en: Country, bg: Държава } }
+
+  PurchaseOrder:
+    kind: document
+    label: { en: Purchase order, bg: Поръчка към доставчик }
+    key: [poNumber]
+    visibleTo: [procurement.buyer]
+    properties:
+      poNumber: { type: string, indexed: true, required: true, label: { en: PO no., bg: Номер } }
+      orderedOn: { type: date, indexed: true, label: { en: Ordered on, bg: Поръчана на } }
+      expectedOn: { type: date, indexed: true, label: { en: Expected on, bg: Очаква се на } }
+      status: { type: code, list: PoStatus, indexed: true, label: { en: Status, bg: Статус } }
+      quantity: { type: number, label: { en: Quantity, bg: Количество } }
+      totalEur:
+        type: number
+        classification: confidential
+        visibleTo: [procurement.buyer]
+        label: { en: Purchase total (EUR), bg: Доставна стойност (EUR) }
+    links:
+      from: { to: Supplier, label: { en: from, bg: от } }
+      forProduct: { to: Product, label: { en: for product, bg: за продукт } }
+      forDeal: { to: Deal, label: { en: for deal, bg: за сделка } }
+    derived:
+      received:
+        fn: exists
+        over: { from: GoodsReceipt, link: forPurchaseOrder }
+        label: { en: Received, bg: Получена }
+
+  GoodsReceipt:
+    kind: event
+    label: { en: Goods receipt, bg: Заприхождаване }
+    key: [receiptNo]
+    visibleTo: [procurement.buyer]
+    properties:
+      receiptNo: { type: string, indexed: true, required: true, label: { en: Receipt no., bg: Номер } }
+      receivedOn: { type: date, indexed: true, required: true, label: { en: Received on, bg: Получена на } }
+      serialNo: { type: string, indexed: true, label: { en: Serial no., bg: Сериен номер } }
+    links:
+      forPurchaseOrder: { to: PurchaseOrder, label: { en: for PO, bg: по поръчка } }
+
+  SupplierRebate:
+    kind: thing
+    label: { en: Supplier rebate, bg: Отстъпка от доставчик }
+    description: { en: "A rebate the supplier owes, with its claim deadline. Was an Excel sheet.", bg: "Отстъпка, която доставчикът дължи, с краен срок. Беше Excel лист." }
+    key: [rebateNo]
+    visibleTo: [procurement.buyer]
+    properties:
+      rebateNo: { type: string, indexed: true, required: true, label: { en: Rebate no., bg: Номер } }
+      programme: { type: string, label: { en: Programme, bg: Програма } }
+      amountEur: { type: number, classification: confidential, visibleTo: [procurement.buyer], label: { en: Amount (EUR), bg: Сума (EUR) } }
+      claimDeadline: { type: date, indexed: true, label: { en: Claim deadline, bg: Краен срок } }
+      status: { type: code, list: RebateStatus, indexed: true, label: { en: Status, bg: Статус } }
+    links:
+      from: { to: Supplier, label: { en: from, bg: от } }
+      onPurchaseOrder: { to: PurchaseOrder, label: { en: on PO, bg: по поръчка } }
+
+  PurchaseRequest:
+    kind: document
+    label: { en: Purchase request, bg: Заявка за доставка }
+    description: { en: A request raised in the platform; the order itself is placed in the ERP by a person., bg: Заявка от платформата; поръчката се пуска в ERP от човек. }
+    key: [requestNo]
+    visibleTo: [procurement.buyer]
+    properties:
+      requestNo: { type: string, indexed: true, required: true, label: { en: Request no., bg: Номер } }
+      requestedOn: { type: date, indexed: true, label: { en: Requested on, bg: Заявена на } }
+      quantity: { type: number, label: { en: Quantity, bg: Количество } }
+      neededBy: { type: date, indexed: true, label: { en: Needed by, bg: Нужна до } }
+      status: { type: code, list: RequestStatus, indexed: true, label: { en: Status, bg: Статус } }
+    links:
+      forProduct: { to: Product, label: { en: for product, bg: за продукт } }
+      from: { to: Supplier, label: { en: from, bg: от } }
+
+extend:
+  Product:
+    visibleTo: [procurement.buyer]
+    grants:
+      listPriceEur: [procurement.buyer]
+  Deal:
+    visibleTo: [procurement.buyer]
+  Organization:
+    visibleTo: [procurement.buyer]
+  PurchaseOrder:
+    # Sales managers may follow machines ordered for their deals, but never see purchase prices.
+    visibleTo: [field-sales.manager]
+  GoodsReceipt:
+    visibleTo: [field-sales.manager]
+  Supplier:
+    visibleTo: [field-sales.manager]
+
+actions:
+  createPurchaseRequest:
+    label: { en: Request a purchase, bg: Заяви доставка }
+    description: { en: Writes a request to the platform's purchase register. Ordering in the ERP stays with a person., bg: Записва заявка в регистъра на платформата. Поръчката в ERP остава за човек. }
+    groups: [procurement.buyer]
+    approval: proposer
+    parameters:
+      product: { type: ref, to: Product, required: true, label: { en: Product, bg: Продукт } }
+      supplier: { type: ref, to: Supplier, required: true, label: { en: Supplier, bg: Доставчик } }
+      quantity: { type: number, required: true, label: { en: Quantity, bg: Количество } }
+      neededBy: { type: date, required: true, label: { en: Needed by, bg: Нужна до } }
+    preconditions:
+      - { check: exists, param: product, message: { en: Unknown product., bg: Непознат продукт. } }
+      - { check: exists, param: supplier, message: { en: Unknown supplier., bg: Непознат доставчик. } }
+      - { check: withinDays, param: neededBy, days: 365, message: { en: Needed within a year., bg: До една година. } }
+    effect: { kind: create, type: PurchaseRequest }
+
+  confirmGoodsReceipt:
+    label: { en: Confirm goods receipt, bg: Потвърди заприхождаване }
+    description: { en: "Would post a goods receipt in the ERP. The MVP never writes to SAP, so no binding may target it.", bg: "Би осчетоводило заприхождаване в ERP. MVP не пише в SAP." }
+    groups: [procurement.buyer]
+    approval: proposer
+    parameters:
+      purchaseOrder: { type: ref, to: PurchaseOrder, required: true, label: { en: Purchase order, bg: Поръчка } }
+      serialNo: { type: string, required: true, label: { en: Serial no., bg: Сериен номер } }
+    preconditions: []
+    effect: { kind: create, type: GoodsReceipt }

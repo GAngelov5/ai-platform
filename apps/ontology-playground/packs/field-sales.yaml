@@ -1,0 +1,175 @@
+# Field-sales pack (M3): what every company with a field sales force has.
+pack: field-sales
+version: 1.1.0
+label: { en: Field sales, bg: Полеви продажби }
+description:
+  en: Reps, visits, interests, deals, sales and route exclusions. No rep scores or rankings (AI Act, Annex III).
+  bg: Търговци, посещения, интереси, сделки, продажби и изключения от маршрута. Без оценки на търговци.
+
+groups:
+  - { id: field-sales.rep, label: { en: Sales rep, bg: Търговец } }
+  - { id: field-sales.manager, label: { en: Sales manager, bg: Мениджър продажби } }
+  - { id: field-sales.marketing, label: { en: Marketing, bg: Маркетинг } }
+
+codeLists:
+  InterestLevel: { values: [none, low, medium, high] }
+  VisitChannel: { values: [field, phone] }
+  DealStage: { values: [lead, offer, negotiation, won, lost] }
+
+types:
+  SalesRep:
+    kind: thing
+    label: { en: Sales rep, bg: Търговец }
+    description: { en: An employee in the role of sales rep., bg: Служител в ролята на търговец. }
+    key: [employeeNo]
+    visibleTo: [field-sales.rep, field-sales.manager]
+    properties:
+      name: { type: string, indexed: true, required: true, label: { en: Name, bg: Име } }
+      employeeNo: { type: string, indexed: true, label: { en: Employee no., bg: Служебен номер } }
+      branch: { type: string, indexed: true, label: { en: Branch, bg: Клон } }
+
+  Visit:
+    kind: event
+    label: { en: Visit, bg: Посещение }
+    description: { en: "A sales visit or call, recorded for sales follow-up only.", bg: "Търговско посещение или обаждане, за проследяване на продажбите." }
+    visibleTo: [field-sales.rep, field-sales.manager, field-sales.marketing]
+    properties:
+      visitedOn: { type: date, indexed: true, required: true, label: { en: Date, bg: Дата } }
+      channel: { type: code, list: VisitChannel, label: { en: Channel, bg: Канал } }
+      branch: { type: string, indexed: true, label: { en: Branch, bg: Клон } }
+      summary:
+        type: string
+        classification: confidential
+        visibleTo: [field-sales.rep, field-sales.manager]
+        label: { en: Notes, bg: Бележки }
+      nextStep: { type: string, label: { en: Next step, bg: Следваща стъпка } }
+      nextStepDue: { type: date, indexed: true, label: { en: Next step due, bg: Срок } }
+    links:
+      by: { to: SalesRep, label: { en: by, bg: от } }
+      at: { to: Organization, label: { en: at, bg: при } }
+    rows:
+      # Reps and managers see the visits of their own branches; marketing sees all, without notes.
+      - { groups: [field-sales.rep, field-sales.manager], where: { branch: { in: $user.branches } } }
+
+  Interest:
+    kind: event
+    label: { en: Interest, bg: Интерес }
+    description: { en: "Interest in a product, extracted from a visit note by a model.", bg: "Интерес към продукт, извлечен от бележка с модел." }
+    visibleTo: [field-sales.rep, field-sales.manager, field-sales.marketing]
+    properties:
+      level: { type: code, list: InterestLevel, indexed: true, required: true, label: { en: Level, bg: Ниво } }
+      recordedOn: { type: date, indexed: true, required: true, label: { en: Recorded on, bg: Записан на } }
+      evidence:
+        type: string
+        classification: confidential
+        visibleTo: [field-sales.rep, field-sales.manager, field-sales.marketing]
+        label: { en: Sentence from the note, bg: Изречение от бележката }
+    links:
+      expressedBy: { to: Organization, label: { en: expressed by, bg: изразен от } }
+      forProduct: { to: Product, label: { en: for product, bg: за продукт } }
+      fromVisit: { to: Visit, label: { en: from visit, bg: от посещение } }
+
+  Deal:
+    kind: thing
+    label: { en: Deal, bg: Сделка }
+    key: [dealNo]
+    visibleTo: [field-sales.rep, field-sales.manager]
+    properties:
+      dealNo: { type: string, indexed: true, required: true, label: { en: Deal no., bg: Номер } }
+      stage: { type: code, list: DealStage, indexed: true, label: { en: Stage, bg: Етап } }
+      openedOn: { type: date, indexed: true, label: { en: Opened on, bg: Открита на } }
+      expectedValueEur:
+        type: number
+        classification: confidential
+        visibleTo: [field-sales.manager]
+        label: { en: Expected value (EUR), bg: Очаквана стойност (EUR) }
+    links:
+      with: { to: Organization, label: { en: with, bg: с } }
+      owner: { to: SalesRep, label: { en: owner, bg: отговорник } }
+      forProduct: { to: Product, label: { en: for product, bg: за продукт } }
+
+  Sale:
+    kind: event
+    label: { en: Sale, bg: Продажба }
+    description: { en: "A completed machine sale, from the ERP. No prices.", bg: "Приключила продажба на машина от ERP. Без цени." }
+    key: [documentNo]
+    visibleTo: [field-sales.rep, field-sales.manager]
+    properties:
+      documentNo: { type: string, indexed: true, required: true, label: { en: Document no., bg: Документ } }
+      soldOn: { type: date, indexed: true, required: true, label: { en: Sold on, bg: Дата } }
+    links:
+      to: { to: Organization, label: { en: sold to, bg: продадена на } }
+      ofProduct: { to: Product, label: { en: of product, bg: на продукт } }
+
+  RouteExclusion:
+    kind: event
+    label: { en: Route exclusion, bg: Изключване от маршрута }
+    visibleTo: [field-sales.rep, field-sales.manager]
+    properties:
+      reason: { type: string, required: true, label: { en: Reason, bg: Причина } }
+      decidedOn: { type: date, indexed: true, label: { en: Decided on, bg: Решено на } }
+    links:
+      excludes: { to: Organization, label: { en: excludes, bg: изключва } }
+
+extend:
+  Organization:
+    visibleTo: [field-sales.rep, field-sales.manager, field-sales.marketing]
+    grants:
+      phone: [field-sales.rep, field-sales.manager]
+    derived:
+      lastVisitDate:
+        fn: max
+        over: { from: Visit, link: at }
+        property: visitedOn
+        label: { en: Last visit, bg: Последно посещение }
+      excludedFromRoute:
+        fn: exists
+        over: { from: RouteExclusion, link: excludes }
+        label: { en: Excluded from route, bg: Изключен от маршрута }
+  Settlement:
+    visibleTo: [field-sales.rep, field-sales.manager, field-sales.marketing]
+  Person:
+    visibleTo: [field-sales.rep, field-sales.manager]
+    grants:
+      fullName: [field-sales.rep, field-sales.manager]
+      phone: [field-sales.rep, field-sales.manager]
+  Product:
+    visibleTo: [field-sales.rep, field-sales.manager, field-sales.marketing]
+    grants:
+      listPriceEur: [field-sales.rep, field-sales.manager]
+
+actions:
+  recordVisit:
+    label: { en: Record a visit, bg: Запиши посещение }
+    description: { en: Creates a visit and its interests in the CRM., bg: Създава посещение и интересите му в CRM. }
+    groups: [field-sales.rep]
+    approval: proposer
+    parameters:
+      organization: { type: ref, to: Organization, required: true, label: { en: Organization, bg: Организация } }
+      visitedOn: { type: date, required: true, label: { en: Date, bg: Дата } }
+      channel: { type: code, list: VisitChannel, required: true, label: { en: Channel, bg: Канал } }
+      summary: { type: string, required: true, label: { en: Notes, bg: Бележки } }
+      nextStep: { type: string, label: { en: Next step, bg: Следваща стъпка } }
+      nextStepDue: { type: date, label: { en: Next step due, bg: Срок } }
+    preconditions:
+      - { check: exists, param: organization, message: { en: The organization does not exist or was merged., bg: Организацията не съществува или е слята. } }
+      - { check: notFuture, param: visitedOn, message: { en: A visit cannot be in the future., bg: Посещението не може да е в бъдещето. } }
+      - { check: withinDays, param: nextStepDue, days: 90, message: { en: A next step is due within 90 days., bg: Следващата стъпка е до 90 дни. } }
+    effect: { kind: create, type: Visit }
+
+  excludeFromRoute:
+    label: { en: Exclude from route, bg: Изключи от маршрута }
+    groups: [field-sales.rep, field-sales.manager]
+    approval: proposer
+    parameters:
+      organization: { type: ref, to: Organization, required: true, label: { en: Organization, bg: Организация } }
+      reason: { type: string, required: true, label: { en: Reason, bg: Причина } }
+    preconditions:
+      - { check: exists, param: organization, message: { en: The organization does not exist or was merged., bg: Организацията не съществува или е слята. } }
+      - { check: notLinked, param: organization, from: RouteExclusion, link: excludes, message: { en: Already excluded from the route., bg: Вече е изключена от маршрута. } }
+    effect: { kind: create, type: RouteExclusion }
+
+competency:
+  - S1
+  - S2
+  - S3

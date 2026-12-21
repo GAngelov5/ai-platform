@@ -1,0 +1,291 @@
+# Source → ontology mappings for cust_agro. Expressions see `fields`, `id` and `today`.
+valueMaps:
+  channel: { На място: field, По телефона: phone }
+  channelOut: { field: На място, phone: По телефона }
+  dealStage: { Лийд: lead, Оферта: offer, Преговори: negotiation, Спечелена: won, Загубена: lost }
+  sapCategory: { TRAC: tractor, COMB: combine, BALE: baler, FORH: forage-harvester, SEED: seeder, SPRA: sprayer, PLOU: plough }
+  serviceKind: { ZW01: warranty, ZR01: repair, ZI01: inspection }
+  serviceStatus: { OPEN: open, CLSD: closed }
+  poStatus: { B: ordered, C: confirmed, S: shipped, R: received, X: cancelled }
+  invoiceKind: { PF: proforma, F: final }
+  invoiceStatus: { O: open, P: paid }
+
+mappings:
+  - id: settlements
+    source: reference
+    from: { entity: settlements }
+    sourceKey: id
+    type: Settlement
+    identity: { matchOn: [{ sourceKey: true }, { key: name }], onNoMatch: create }
+    properties: { name: fields.name, postcode: fields.postcode, region: fields.region }
+
+  - id: sap-materials
+    source: sap
+    from: { entity: material }
+    sourceKey: fields.material
+    type: Product
+    identity: { matchOn: [{ sourceKey: true }, { key: sku }], onNoMatch: create }
+    properties:
+      sku: fields.material
+      name: fields.description
+      category: mapValue("sapCategory", fields.category)
+      manufacturer: fields.manufacturer
+      listPriceEur: fields.listPrice
+
+  - id: catalogue-aliases
+    source: register
+    from: { entity: catalogue }
+    sourceKey: fields.material
+    type: Product
+    identity: { matchOn: [{ key: sku }], onNoMatch: skip }
+    properties: { sku: fields.material, aliases: fields.aliases }
+
+  - id: airtable-reps
+    source: airtable
+    from: { entity: Търговци, base: appAGRODEMO }
+    sourceKey: id
+    type: SalesRep
+    identity: { matchOn: [{ sourceKey: true }, { key: employeeNo }], onNoMatch: create }
+    properties:
+      name: fields["Име"]
+      branch: fields["Клон"]
+      employeeNo: fields["Служебен номер"]
+
+  - id: sap-customers
+    source: sap
+    from: { entity: customer }
+    sourceKey: fields.customerNo
+    type: Organization
+    identity:
+      matchOn: [{ sourceKey: true }, { key: eik }, { key: sapCustomerNo }]
+      onNoMatch: create
+      reviewOnSimilar: legalName
+    properties:
+      legalName: trim(fields.name)
+      eik: normalizeEik(fields.taxId)
+      sapCustomerNo: fields.customerNo
+      address: concat(fields.street, ", ", fields.postcode, " ", fields.city)
+    links:
+      in: { type: Settlement, via: { key: { name: fields.city } } }
+    survivorship:
+      legalName: [sap, airtable]
+      address: [sap, airtable]
+
+  - id: airtable-clients
+    source: airtable
+    from: { entity: Клиенти, base: appAGRODEMO }
+    sourceKey: id
+    type: Organization
+    identity:
+      matchOn: [{ sourceKey: true }, { key: eik }, { key: sapCustomerNo }]
+      onNoMatch: create
+      reviewOnSimilar: legalName
+    properties:
+      legalName: trim(fields["Фирма"])
+      eik: normalizeEik(fields["ЕИК"])
+      sapCustomerNo: coalesce(fields["Клиентски номер"])
+      phone: fields["Телефон"]
+      farmedAreaHa: toNumber(fields["Обработваема земя (ха)"])
+      declaredStatus: fields["Статус"]
+    links:
+      in: { type: Settlement, via: { key: { name: 'parseSettlement(fields["Населено място"])' } } }
+    survivorship:
+      legalName: [sap, airtable]
+      phone: [airtable, sap]
+
+  - id: airtable-visits
+    source: airtable
+    from: { entity: Търговски отчети, base: appAGRODEMO }
+    sourceKey: id
+    type: Visit
+    identity: { matchOn: [{ sourceKey: true }], onNoMatch: create }
+    properties:
+      visitedOn: excelSerialToDate(fields["Дата"])
+      channel: mapValue("channel", fields["Канал"])
+      branch: splitRep(fields["Име"]).branch
+      summary: fields["Бележки"]
+      nextStep: coalesce(fields["Следваща стъпка"])
+      nextStepDue: excelSerialToDate(fields["Срок"])
+    links:
+      by: { type: SalesRep, via: { key: { name: 'splitRep(fields["Име"]).name' } } }
+      at: { type: Organization, via: { source: airtable, entity: Клиенти, sourceKey: 'first(fields["Клиент"])' } }
+
+  - id: airtable-deals
+    source: airtable
+    from: { entity: Сделки, base: appAGRODEMO }
+    sourceKey: id
+    type: Deal
+    identity: { matchOn: [{ sourceKey: true }, { key: dealNo }], onNoMatch: create }
+    properties:
+      dealNo: fields["Номер"]
+      stage: mapValue("dealStage", fields["Етап"])
+      openedOn: excelSerialToDate(fields["Отворена"])
+      expectedValueEur: toNumber(fields["Очаквана стойност"])
+    links:
+      with: { type: Organization, via: { source: airtable, entity: Клиенти, sourceKey: 'first(fields["Клиент"])' } }
+      owner: { type: SalesRep, via: { source: airtable, entity: Търговци, sourceKey: 'first(fields["Търговец"])' } }
+      forProduct: { type: Product, via: { key: { sku: 'fields["Материал"]' } } }
+
+  - id: airtable-exclusions
+    source: airtable
+    from: { entity: Изключения, base: appAGRODEMO }
+    sourceKey: id
+    type: RouteExclusion
+    identity: { matchOn: [{ sourceKey: true }], onNoMatch: create }
+    properties:
+      reason: fields["Причина"]
+      decidedOn: excelSerialToDate(fields["Дата"])
+    links:
+      excludes: { type: Organization, via: { source: airtable, entity: Клиенти, sourceKey: 'first(fields["Клиент"])' } }
+
+  - id: sap-sales
+    source: sap
+    from: { entity: sale }
+    sourceKey: fields.documentNo
+    type: Sale
+    identity: { matchOn: [{ sourceKey: true }], onNoMatch: create }
+    properties: { documentNo: fields.documentNo, soldOn: sapDate(fields.date) }
+    links:
+      to: { type: Organization, via: { key: { sapCustomerNo: fields.customerNo } } }
+      ofProduct: { type: Product, via: { key: { sku: fields.material } } }
+
+  - id: sap-machines
+    source: sap
+    from: { entity: machine }
+    sourceKey: id
+    type: Machine
+    identity: { matchOn: [{ sourceKey: true }, { key: serialNo }], onNoMatch: create }
+    properties:
+      serialNo: fields.serialNo
+      deliveredOn: sapDate(fields.deliveryDate)
+      warrantyUntil: sapDate(fields.warrantyEnd)
+    links:
+      ofProduct: { type: Product, via: { key: { sku: fields.material } } }
+      ownedBy: { type: Organization, via: { key: { sapCustomerNo: fields.owner } } }
+
+  - id: sap-service
+    source: sap
+    from: { entity: serviceOrder }
+    sourceKey: fields.orderNo
+    type: ServiceOrder
+    identity: { matchOn: [{ sourceKey: true }], onNoMatch: create }
+    properties:
+      orderNo: fields.orderNo
+      openedOn: sapDate(fields.date)
+      kind: mapValue("serviceKind", fields.type)
+      status: mapValue("serviceStatus", fields.status)
+      shortText: fields.shortText
+    links:
+      onMachine: { type: Machine, via: { key: { serialNo: fields.serialNo } } }
+
+  - id: sap-vendors
+    source: sap
+    from: { entity: vendor }
+    sourceKey: fields.vendorNo
+    type: Supplier
+    identity: { matchOn: [{ sourceKey: true }, { key: vatNo }], onNoMatch: create }
+    properties: { name: fields.name, vatNo: fields.vatNo, country: fields.country }
+
+  - id: sap-purchase-orders
+    source: sap
+    from: { entity: purchaseOrder }
+    sourceKey: fields.poNumber
+    type: PurchaseOrder
+    identity: { matchOn: [{ sourceKey: true }], onNoMatch: create }
+    properties:
+      poNumber: fields.poNumber
+      orderedOn: sapDate(fields.orderDate)
+      expectedOn: sapDate(fields.deliveryDate)
+      status: mapValue("poStatus", fields.status)
+      quantity: fields.quantity
+      totalEur: fields.netValue
+    links:
+      from: { type: Supplier, via: { source: sap, entity: vendor, sourceKey: fields.vendorNo } }
+      forProduct: { type: Product, via: { key: { sku: fields.material } } }
+      forDeal: { type: Deal, via: { key: { dealNo: coalesce(fields.dealRef) } } }
+
+  - id: sap-goods-receipts
+    source: sap
+    from: { entity: goodsReceipt }
+    sourceKey: fields.receiptNo
+    type: GoodsReceipt
+    identity: { matchOn: [{ sourceKey: true }], onNoMatch: create }
+    properties: { receiptNo: fields.receiptNo, receivedOn: sapDate(fields.date), serialNo: fields.serialNo }
+    links:
+      forPurchaseOrder: { type: PurchaseOrder, via: { key: { poNumber: fields.poNumber } } }
+
+  - id: register-rebates
+    source: register
+    from: { entity: rebates }
+    sourceKey: fields.rebateNo
+    type: SupplierRebate
+    identity: { matchOn: [{ sourceKey: true }], onNoMatch: create }
+    properties:
+      rebateNo: fields.rebateNo
+      programme: fields.programme
+      amountEur: fields.amount
+      claimDeadline: isoDate(fields.deadline)
+      status: fields.status
+    links:
+      from: { type: Supplier, via: { source: sap, entity: vendor, sourceKey: fields.vendorNo } }
+      onPurchaseOrder: { type: PurchaseOrder, via: { key: { poNumber: fields.poNumber } } }
+
+  - id: register-purchase-requests
+    source: register
+    from: { entity: purchaseRequests }
+    sourceKey: fields.requestNo
+    type: PurchaseRequest
+    identity: { matchOn: [{ sourceKey: true }], onNoMatch: create }
+    properties:
+      requestNo: fields.requestNo
+      requestedOn: isoDate(fields.requestedOn)
+      quantity: toNumber(fields.quantity)
+      neededBy: isoDate(fields.neededBy)
+      status: fields.status
+    links:
+      forProduct: { type: Product, via: { key: { sku: fields.material } } }
+      from: { type: Supplier, via: { key: { vatNo: fields.supplierVat } } }
+
+  - id: sap-invoices
+    source: sap
+    from: { entity: invoice }
+    sourceKey: fields.invoiceNo
+    type: Invoice
+    identity: { matchOn: [{ sourceKey: true }], onNoMatch: create }
+    properties:
+      invoiceNo: fields.invoiceNo
+      kind: mapValue("invoiceKind", fields.type)
+      issuedOn: sapDate(fields.date)
+      dueOn: sapDate(fields.dueDate)
+      status: mapValue("invoiceStatus", fields.status)
+      amountEur: fields.amount
+    links:
+      billTo: { type: Organization, via: { key: { sapCustomerNo: fields.customerNo } } }
+      forDeal: { type: Deal, via: { key: { dealNo: coalesce(fields.dealRef) } } }
+
+  - id: sap-payments
+    source: sap
+    from: { entity: payment }
+    sourceKey: fields.paymentId
+    type: Payment
+    identity: { matchOn: [{ sourceKey: true }], onNoMatch: create }
+    properties:
+      paymentId: fields.paymentId
+      bookedOn: sapDate(fields.bookingDate)
+      amountEur: fields.amount
+      reference: fields.reference
+      payerName: fields.payerName
+      payerEik: normalizeEik(fields.payerTaxId)
+    links:
+      paidBy: { type: Organization, via: { key: { eik: normalizeEik(fields.payerTaxId) } } }
+
+  # Adds only a link: which invoice a payment settles. Was the "Справка постъпления" spreadsheet.
+  - id: register-payment-matches
+    source: register
+    from: { entity: paymentMatches }
+    sourceKey: fields.paymentId
+    type: Payment
+    identity: { matchOn: [{ key: paymentId }], onNoMatch: skip }
+    properties: { paymentId: fields.paymentId }
+    links:
+      settles: { type: Invoice, via: { key: { invoiceNo: fields.invoiceNo } } }

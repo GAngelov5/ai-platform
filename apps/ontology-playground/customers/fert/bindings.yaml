@@ -1,0 +1,17 @@
+bindings:
+  - action: recordVisit
+    effect:
+      connector: airtable
+      operation: createRecords
+      target: { entity: Visit log, base: appFERTDEMO }
+      fields:
+        Date: params.visitedOn
+        Rep: list(sourceKeyOf(userRep, "airtable", "Reps"))
+        Rep region: list(user.branch)
+        Account: list(sourceKeyOf(params.organization, "airtable", "Accounts"))
+        Notes: params.summary
+        Follow-up: coalesce(params.nextStep, "")
+        Follow-up date: coalesce(params.nextStepDue, "")
+        Relentix ID: key
+      idempotencyField: Relentix ID
+    refresh: { mapping: visit-log }

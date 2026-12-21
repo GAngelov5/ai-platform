@@ -1,0 +1,71 @@
+valueMaps:
+  group: { Fertilizer: fertilizer, Seed: seed, Crop protection: crop-protection }
+
+mappings:
+  - id: settlements
+    source: reference
+    from: { entity: settlements }
+    sourceKey: id
+    type: Settlement
+    identity: { matchOn: [{ sourceKey: true }, { key: name }], onNoMatch: create }
+    properties: { name: fields.name, postcode: fields.postcode, region: fields.region }
+
+  - id: crops
+    source: reference
+    from: { entity: crops }
+    sourceKey: id
+    type: Crop
+    identity: { matchOn: [{ sourceKey: true }, { key: name }], onNoMatch: create }
+    properties: { name: fields.name }
+
+  - id: price-list
+    source: register
+    from: { entity: priceList }
+    sourceKey: fields.code
+    type: Product
+    identity: { matchOn: [{ sourceKey: true }, { key: sku }], onNoMatch: create }
+    properties:
+      sku: fields.code
+      name: fields.name
+      category: mapValue("group", fields.group)
+      manufacturer: fields.supplier
+      aliases: fields.aliases
+
+  - id: reps
+    source: airtable
+    from: { entity: Reps, base: appFERTDEMO }
+    sourceKey: id
+    type: SalesRep
+    identity: { matchOn: [{ sourceKey: true }], onNoMatch: create }
+    properties: { name: fields.Name, branch: fields.Region }
+
+  - id: accounts
+    source: airtable
+    from: { entity: Accounts, base: appFERTDEMO }
+    sourceKey: id
+    type: Organization
+    identity: { matchOn: [{ sourceKey: true }, { key: eik }], onNoMatch: create }
+    properties:
+      legalName: trim(fields.Name)
+      eik: normalizeEik(fields["VAT ID"])
+      phone: fields.Phone
+    links:
+      in: { type: Settlement, via: { key: { name: fields.Town } } }
+      grows: { type: Crop, via: { key: { name: fields.Crops } } }
+
+  - id: visit-log
+    source: airtable
+    from: { entity: Visit log, base: appFERTDEMO }
+    sourceKey: id
+    type: Visit
+    identity: { matchOn: [{ sourceKey: true }], onNoMatch: create }
+    properties:
+      visitedOn: isoDate(fields.Date)
+      channel: '"field"'
+      branch: first(fields["Rep region"])
+      summary: fields.Notes
+      nextStep: coalesce(fields["Follow-up"])
+      nextStepDue: isoDate(fields["Follow-up date"])
+    links:
+      by: { type: SalesRep, via: { source: airtable, entity: Reps, sourceKey: first(fields.Rep) } }
+      at: { type: Organization, via: { source: airtable, entity: Accounts, sourceKey: first(fields.Account) } }

@@ -1,0 +1,65 @@
+# Core pack: the types every business has. It grants no groups itself:
+# a type is visible only once an installed pack grants it (fail closed).
+pack: core
+version: 1.0.0
+label: { en: Core, bg: Ядро }
+description:
+  en: Organizations, people, places and products. Shared by every customer and industry.
+  bg: Организации, хора, места и продукти. Общи за всеки клиент и отрасъл.
+
+codeLists:
+  Region:
+    values: [София-град, Пловдив, Хасково, Стара Загора, Пазарджик, Бургас, Сливен, Ямбол, Кърджали]
+  ProductCategory:
+    values: [tractor, combine, baler, forage-harvester, seeder, sprayer, plough]
+
+types:
+  Settlement:
+    kind: thing
+    label: { en: Settlement, bg: Населено място }
+    description: { en: "A town or village, from the national register.", bg: "Град или село от националния регистър." }
+    key: [name]
+    properties:
+      name: { type: string, indexed: true, required: true, label: { en: Name, bg: Име } }
+      postcode: { type: string, indexed: true, label: { en: Postcode, bg: Пощенски код } }
+      region: { type: code, list: Region, indexed: true, label: { en: Region, bg: Област } }
+
+  Organization:
+    kind: party
+    label: { en: Organization, bg: Организация }
+    description:
+      en: A company or a farmer registered as a sole trader. Identified by ЕИК where it has one.
+      bg: Фирма или земеделски производител (ЕТ). Идентифицира се по ЕИК, когато има.
+    key: [eik]
+    properties:
+      legalName: { type: string, indexed: true, required: true, label: { en: Legal name, bg: Наименование } }
+      eik: { type: string, indexed: true, label: { en: ЕИК, bg: ЕИК } }
+      sapCustomerNo: { type: string, indexed: true, label: { en: ERP customer no., bg: Клиентски номер } }
+      address: { type: string, label: { en: Address, bg: Адрес } }
+      phone: { type: string, classification: pii, label: { en: Phone, bg: Телефон } }
+    links:
+      in: { to: Settlement, label: { en: located in, bg: намира се в } }
+
+  Person:
+    kind: party
+    label: { en: Person, bg: Лице }
+    description: { en: A contact person at an organization., bg: Лице за контакт в организация. }
+    properties:
+      fullName: { type: string, classification: pii, required: true, label: { en: Name, bg: Име } }
+      role: { type: string, label: { en: Role, bg: Роля } }
+      phone: { type: string, classification: pii, label: { en: Phone, bg: Телефон } }
+    links:
+      worksFor: { to: Organization, label: { en: works for, bg: работи за } }
+
+  Product:
+    kind: thing
+    label: { en: Product, bg: Продукт }
+    description: { en: "Something the company sells, from its catalogue.", bg: "Нещо, което фирмата продава, от каталога." }
+    key: [sku]
+    properties:
+      sku: { type: string, indexed: true, required: true, label: { en: SKU / material, bg: Материал } }
+      name: { type: string, indexed: true, required: true, label: { en: Name, bg: Наименование } }
+      category: { type: code, list: ProductCategory, indexed: true, label: { en: Category, bg: Категория } }
+      manufacturer: { type: string, indexed: true, label: { en: Manufacturer, bg: Производител } }
+      aliases: { type: string, label: { en: Aliases used in notes, bg: Имена в бележките } }
+      listPriceEur: { type: number, classification: confidential, label: { en: List price (EUR), bg: Цена (EUR) } }

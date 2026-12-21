@@ -1,0 +1,54 @@
+# Synthetic customer: a machinery dealer with six branches. Every name and number is made up.
+id: cust_agro
+name: Агро Демо ООД
+description:
+  en: A machinery dealer. Reps work in Airtable, the facts live in SAP, rebates and payment matches were Excel sheets.
+  bg: Дилър на земеделска техника. Търговците работят в Airtable, фактите са в SAP, отстъпките и постъпленията бяха в Excel.
+
+groupMap:
+  AD-Sales-Reps: [field-sales.rep]
+  AD-Sales-Managers: [field-sales.manager]
+  AD-Marketing: [field-sales.marketing]
+  AD-Finance: [finance.accountant]
+  AD-Procurement: [procurement.buyer]
+  AD-Service: [products.service]
+  AD-IT-Admins: [platform.admin]
+
+personas:
+  - { id: ivan, name: Иван Петров, title: { en: "Sales rep, Plovdiv", bg: "Търговец, Пловдив" }, directoryGroups: [AD-Sales-Reps], attributes: { branches: [Пловдив], regions: [Пловдив] } }
+  - id: maria
+    name: Мария Колева
+    title: { en: Sales manager, bg: Мениджър продажби }
+    directoryGroups: [AD-Sales-Managers]
+    attributes: { branches: [Пловдив, Пазарджик, Хасково, Стара Загора, Бургас, Сливен], regions: [] }
+  - { id: elena, name: Елена Маркова, title: { en: Marketing, bg: Маркетинг }, directoryGroups: [AD-Marketing] }
+  - { id: petar, name: Петър Николов, title: { en: Accountant, bg: Счетоводител }, directoryGroups: [AD-Finance] }
+  - { id: stefan, name: Стефан Илиев, title: { en: Buyer, bg: Снабдител }, directoryGroups: [AD-Procurement] }
+  - { id: nikolay, name: Николай Тодоров, title: { en: Service coordinator, bg: Сервизен координатор }, directoryGroups: [AD-Service] }
+  - { id: admin, name: IT администратор, title: { en: IT admin (no content access), bg: ИТ администратор (без достъп до съдържание) }, directoryGroups: [AD-IT-Admins] }
+
+# Phase one (objects) runs in this order; phase two (links) runs after all of them.
+syncOrder:
+  - settlements
+  - sap-materials
+  - catalogue-aliases
+  - airtable-reps
+  - sap-customers
+  - airtable-clients
+  - airtable-visits
+  - airtable-deals
+  - airtable-exclusions
+  - sap-sales
+  - sap-machines
+  - sap-service
+  - sap-vendors
+  - sap-purchase-orders
+  - sap-goods-receipts
+  - register-rebates
+  - register-purchase-requests
+  - sap-invoices
+  - sap-payments
+  - register-payment-matches
+
+extractors:
+  - { id: interests, from: Visit, property: summary, produces: Interest, role: fast }

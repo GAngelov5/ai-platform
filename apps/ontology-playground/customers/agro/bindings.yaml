@@ -1,0 +1,75 @@
+# Action → connector bindings (M9). Expressions see `params`, `user`, `key` (idempotency key) and `today`.
+bindings:
+  - action: recordVisit
+    effect:
+      connector: airtable
+      operation: createRecords
+      target: { entity: Търговски отчети, base: appAGRODEMO }
+      fields:
+        Дата: toExcelSerial(params.visitedOn)
+        Име: joinRep(user.branch, user.name)
+        Клиент: list(sourceKeyOf(params.organization, "airtable", "Клиенти"))
+        Канал: 'mapValue("channelOut", params.channel)'
+        Бележки: params.summary
+        Следваща стъпка: coalesce(params.nextStep, "")
+        Срок: coalesce(toExcelSerial(params.nextStepDue), "")
+        Relentix ID: key
+      idempotencyField: Relentix ID
+    refresh: { mapping: airtable-visits }
+
+  - action: excludeFromRoute
+    effect:
+      connector: airtable
+      operation: createRecords
+      target: { entity: Изключения, base: appAGRODEMO }
+      fields:
+        Клиент: list(sourceKeyOf(params.organization, "airtable", "Клиенти"))
+        Причина: params.reason
+        Дата: toExcelSerial(today)
+        Relentix ID: key
+      idempotencyField: Relentix ID
+    refresh: { mapping: airtable-exclusions }
+
+  - action: createPurchaseRequest
+    effect:
+      connector: register
+      operation: appendRow
+      target: { entity: purchaseRequests }
+      fields:
+        requestNo: concat("PR-", key)
+        requestedOn: today
+        material: prop(params.product, "sku")
+        supplierVat: prop(params.supplier, "vatNo")
+        quantity: params.quantity
+        neededBy: params.neededBy
+        status: '"requested"'
+        idempotencyKey: key
+      idempotencyField: idempotencyKey
+    refresh: { mapping: register-purchase-requests }
+
+  - action: matchPayment
+    effect:
+      connector: register
+      operation: appendRow
+      target: { entity: paymentMatches }
+      fields:
+        paymentId: prop(params.payment, "paymentId")
+        invoiceNo: prop(params.invoice, "invoiceNo")
+        matchedBy: user.name
+        matchedOn: today
+        note: coalesce(params.note, "")
+        idempotencyKey: key
+      idempotencyField: idempotencyKey
+    refresh: { mapping: register-payment-matches }
+
+  # Deliberately left in: the MVP never writes to SAP (M9), so the gap check refuses this binding.
+  - action: confirmGoodsReceipt
+    effect:
+      connector: sap
+      operation: postDocument
+      target: { entity: goodsReceipt }
+      fields:
+        poNumber: prop(params.purchaseOrder, "poNumber")
+        serialNo: params.serialNo
+      idempotencyField: externalRef
+    refresh: { mapping: sap-goods-receipts }

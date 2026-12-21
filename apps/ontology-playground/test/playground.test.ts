@@ -1,0 +1,150 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { beforeAll, describe, expect, it } from "vitest";
+import { ActionRefused, approve, gapCheck, propose, tamper } from "../src/actions.js";
+import { runEvals } from "../src/competency.js";
+import { evaluate } from "../src/expr.js";
+import type { Json } from "../src/expr.js";
+import { generateAgro, generateFert } from "../src/generator.js";
+import type { Dataset } from "../src/generator.js";
+import { SchemaLoadError, loadCustomer } from "../src/loader.js";
+import type { CustomerConfig, FileSource } from "../src/loader.js";
+import { QueryRefused, runObjectSet, runSearch, viewerOf } from "../src/query.js";
+import { ensureTenant, openStore, withTenant } from "../src/store.js";
+import type { Db } from "../src/store.js";
+import { extractInterests, productAliases, runSync } from "../src/sync.js";
+
+const ROOT = join(import.meta.dirname, "..");
+const disk: FileSource = { read: (p) => readFileSync(join(ROOT, p), "utf8") };
+const ev = (src: string, fields: { [k: string]: Json } = {}) => evaluate(src, { vars: new Map<string, Json>([["fields", fields]]), valueMaps: { channel: { "На място": "field" } }, today: "2026-12-15" });
+
+describe("expressions", () => {
+  it("parses source formats", () => {
+    expect(ev('excelSerialToDate(fields["Дата"])', { Дата: 46371 })).toBe("2026-12-15");
+    expect(ev("sapDate(fields.d)", { d: "20261215" })).toBe("2026-12-15");
+    expect(ev('splitRep("Пловдив / Иван Петров").name')).toBe("Иван Петров");
+    expect(ev('parseSettlement("с. Брестник, обл. Пловдив")')).toBe("Брестник");
+  });
+  it("validates ЕИК check digits", () => {
+    expect(ev('normalizeEik("BG 175074752")')).toBe("175074752");
+    expect(ev('normalizeEik("175074753")')).toBeNull();
+  });
+  it("refuses an unmapped code instead of dropping it", () => {
+    expect(() => ev('mapValue("channel", "Имейл")')).toThrow(/no entry/);
+  });
+});
+
+describe("schema layering", () => {
+  it("refuses a customer redefining a core property, with file and line", () => {
+    const files: FileSource = {
+      read: (p) => (p === "customers/agro/schema.yaml" ? disk.read(p).replace("      declaredStatus:", "      eik: { type: string }\n      declaredStatus:") : disk.read(p)),
+    };
+    try {
+      loadCustomer(files, "customers/agro");
+      expect.unreachable();
+    } catch (error) {
+      expect(error).toBeInstanceOf(SchemaLoadError);
+      expect(error instanceof SchemaLoadError ? error.problems[0]?.message : "").toMatch(/already defined by core/);
+    }
+  });
+  it("points YAML errors at a line", () => {
+    const files: FileSource = { read: (p) => (p === "customers/agro/customer.yaml" ? disk.read(p).replace("syncOrder:", "syncOrder: [") : disk.read(p)) };
+    expect(() => loadCustomer(files, "customers/agro")).toThrow(/customer\.yaml:\d+/);
+  });
+  it("refuses write-back to SAP in the gap check", () => {
+    const gaps = gapCheck(loadCustomer(disk, "customers/agro"));
+    expect(gaps.find((g) => g.action === "confirmGoodsReceipt")?.status).toBe("refused");
+    expect(gaps.filter((g) => g.status === "ok").map((g) => g.action)).toContain("matchPayment");
+  });
+});
+
+describe("the interest extractor", () => {
+  const aliases = productAliases([
+    { pk: "t90", doc: { aliases: "Т-90|Т 90" } },
+    { pk: "b420", doc: { aliases: "Б-420|Б 420" } },
+  ]);
+  const text = "Не търси трактор Т-90, но иска оферта за балировач Б-420.";
+  it("fast reads one cue per sentence and gets the second product wrong", () => {
+    expect(extractInterests(text, aliases, "fast").map((x) => x.level)).toEqual(["none", "none"]);
+  });
+  it("strong splits clauses", () => {
+    expect(extractInterests(text, aliases, "strong").map((x) => [x.product, x.level])).toEqual([
+      ["t90", "none"],
+      ["b420", "high"],
+    ]);
+  });
+});
+
+describe("the ontology, end to end", () => {
+  let db: Db;
+  const configs = new Map<string, CustomerConfig>();
+  const data = new Map<string, Dataset>();
+  const agro = () => {
+    const c = configs.get("cust_agro");
+    const d = data.get("cust_agro");
+    if (c === undefined || d === undefined) throw new Error("not booted");
+    return { c, d };
+  };
+
+  beforeAll(async () => {
+    db = await openStore();
+    for (const [dir, d] of [
+      ["customers/agro", generateAgro()],
+      ["customers/fert", generateFert()],
+    ] as const) {
+      const c = loadCustomer(disk, dir);
+      await ensureTenant(db, c.customer.id, c.schema);
+      await runSync(db, c, d, { actor: "test", role: "strong" });
+      configs.set(c.customer.id, c);
+      data.set(c.customer.id, d);
+    }
+  }, 60_000);
+
+  it("is idempotent: a second sync changes nothing", async () => {
+    const { c, d } = agro();
+    const r = await runSync(db, c, d, { actor: "test", role: "strong" });
+    expect(r.events).toEqual({ created: 0, updated: 0, tombstoned: 0 });
+  }, 30_000);
+
+  it("answers every competency question with the strong extractor", async () => {
+    const results = await runEvals(db, configs, data);
+    expect(results.filter((r) => !r.pass).map((r) => `${r.id}: ${r.detail} P=${String(r.precision)} R=${String(r.recall)}`)).toEqual([]);
+  }, 30_000);
+
+  it("applies row rules and property visibility", async () => {
+    const { c, d } = agro();
+    const ivan = viewerOf(c, "ivan", d.truth.today);
+    const burgas = await runObjectSet(db, c, ivan, { start: { type: "Visit", where: { branch: "Бургас" } } });
+    expect(burgas.rows).toHaveLength(0);
+    const elena = viewerOf(c, "elena", d.truth.today);
+    const visits = await runObjectSet(db, c, elena, { start: { type: "Visit" }, limit: 3 });
+    expect(visits.rows.every((r) => !("summary" in r.doc))).toBe(true);
+    await expect(runObjectSet(db, c, elena, { start: { type: "Visit", where: { summary: { contains: "оферта" } } } })).rejects.toBeInstanceOf(QueryRefused);
+    await expect(runObjectSet(db, c, viewerOf(c, "admin", d.truth.today), { start: { type: "Organization" } })).rejects.toBeInstanceOf(QueryRefused);
+  });
+
+  it("keeps tenants apart in Postgres, not only in the app", async () => {
+    const n = await withTenant(db, "cust_agro", async (tx) => (await tx.query<{ n: number }>("SELECT count(*)::int AS n FROM ontology_objects WHERE customer_id = 'cust_fert'")).rows[0]?.n);
+    expect(n).toBe(0);
+    await expect(withTenant(db, "cust_agro", async (tx) => tx.query("DELETE FROM audit_log"))).rejects.toThrow();
+  });
+
+  it("writes back with an approved hash, reconciles a lost response, refuses a tampered proposal", async () => {
+    const { c, d } = agro();
+    const ivan = viewerOf(c, "ivan", d.truth.today);
+    const org = (await runSearch(db, c, ivan, { text: "Златно зърно ООД", type: "Organization" })).rows[0]?.pk;
+    expect(org).toBeDefined();
+    const params = { organization: org ?? "", visitedOn: "2026-12-14", channel: "field", summary: "Иска оферта за Б-420." };
+    const p = await propose(db, c, ivan, "recordVisit", params, d.truth.today);
+    const ex = await approve(db, c, d, ivan, p.id, p.hash, "lost-response");
+    expect(ex.proposal.state).toBe("succeeded");
+    expect(ex.steps.map((s) => s.step)).toEqual(["approved", "write", "reconcile", "refresh"]);
+    expect(ex.createdPk).toMatch(/^visit_/);
+
+    const p2 = await propose(db, c, ivan, "recordVisit", params, d.truth.today);
+    await tamper(db, c.customer.id, p2.id);
+    await expect(approve(db, c, d, ivan, p2.id, p2.hash, "ok")).rejects.toBeInstanceOf(ActionRefused);
+    await expect(propose(db, c, ivan, "recordVisit", { ...params, visitedOn: "2027-02-01" }, d.truth.today)).rejects.toThrow(/future/);
+    await expect(propose(db, c, viewerOf(c, "stefan", d.truth.today), "confirmGoodsReceipt", {}, d.truth.today)).rejects.toThrow(/SAP/);
+  }, 30_000);
+});

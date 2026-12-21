@@ -1,0 +1,96 @@
+# Finance pack: invoices (proformas and finals), incoming payments and their matches.
+pack: finance
+version: 1.0.0
+label: { en: Finance, bg: Финанси }
+description:
+  en: Receivables and incoming payments. Matching a payment to an invoice is an approved action, kept in the platform's payments register.
+  bg: Вземания и постъпления. Съпоставянето на плащане с фактура е одобрено действие в регистъра на постъпленията.
+
+groups:
+  - { id: finance.accountant, label: { en: Accountant, bg: Счетоводител } }
+
+codeLists:
+  InvoiceKind: { values: [proforma, final] }
+  InvoiceStatus: { values: [open, paid, cancelled] }
+
+types:
+  Invoice:
+    kind: document
+    label: { en: Invoice, bg: Фактура }
+    key: [invoiceNo]
+    visibleTo: [finance.accountant, field-sales.manager]
+    properties:
+      invoiceNo: { type: string, indexed: true, required: true, label: { en: Invoice no., bg: Номер } }
+      kind: { type: code, list: InvoiceKind, indexed: true, label: { en: Kind, bg: Вид } }
+      issuedOn: { type: date, indexed: true, label: { en: Issued on, bg: Издадена на } }
+      dueOn: { type: date, indexed: true, label: { en: Due on, bg: Падеж } }
+      status: { type: code, list: InvoiceStatus, indexed: true, label: { en: Status, bg: Статус } }
+      amountEur:
+        type: number
+        indexed: true
+        classification: confidential
+        visibleTo: [finance.accountant]
+        label: { en: Amount (EUR), bg: Сума (EUR) }
+    links:
+      billTo: { to: Organization, label: { en: billed to, bg: към } }
+      forDeal: { to: Deal, label: { en: for deal, bg: по сделка } }
+    derived:
+      matchedPayments:
+        fn: count
+        over: { from: Payment, link: settles }
+        label: { en: Matched payments, bg: Съпоставени плащания }
+
+  Payment:
+    kind: event
+    label: { en: Payment, bg: Плащане }
+    description: { en: "An incoming bank payment, from the daily statement in the ERP.", bg: "Входящо плащане от дневното извлечение в ERP." }
+    key: [paymentId]
+    visibleTo: [finance.accountant]
+    properties:
+      paymentId: { type: string, indexed: true, required: true, label: { en: Payment id, bg: Номер } }
+      bookedOn: { type: date, indexed: true, required: true, label: { en: Booked on, bg: Дата } }
+      amountEur: { type: number, indexed: true, classification: confidential, visibleTo: [finance.accountant], label: { en: Amount (EUR), bg: Сума (EUR) } }
+      reference: { type: string, classification: confidential, visibleTo: [finance.accountant], label: { en: Reference, bg: Основание } }
+      payerName: { type: string, label: { en: Payer, bg: Наредител } }
+      payerEik: { type: string, indexed: true, label: { en: Payer ЕИК, bg: ЕИК на наредителя } }
+    links:
+      paidBy: { to: Organization, label: { en: paid by, bg: платено от } }
+      settles: { to: Invoice, label: { en: settles, bg: погасява } }
+    derived:
+      matched:
+        fn: exists
+        over: { link: settles }
+        label: { en: Matched, bg: Съпоставено }
+
+extend:
+  Organization:
+    visibleTo: [finance.accountant]
+    grants:
+      phone: [finance.accountant]
+    derived:
+      overdueInvoices:
+        fn: count
+        over: { from: Invoice, link: billTo }
+        where: { status: open, dueOn: { lt: $today-30d } }
+        label: { en: Invoices overdue > 30 days, bg: Просрочени над 30 дни фактури }
+  Deal:
+    visibleTo: [finance.accountant]
+  Settlement:
+    visibleTo: [finance.accountant, procurement.buyer]
+
+actions:
+  matchPayment:
+    label: { en: Match a payment to an invoice, bg: Съпостави плащане с фактура }
+    description: { en: "Records the match in the payments register, which replaces the \"Справка постъпления\" spreadsheet.", bg: "Записва съпоставянето в регистъра на постъпленията." }
+    groups: [finance.accountant]
+    approval: proposer
+    parameters:
+      payment: { type: ref, to: Payment, required: true, label: { en: Payment, bg: Плащане } }
+      invoice: { type: ref, to: Invoice, required: true, label: { en: Invoice, bg: Фактура } }
+      note: { type: string, label: { en: Note, bg: Бележка } }
+    preconditions:
+      - { check: exists, param: payment, message: { en: Unknown payment., bg: Непознато плащане. } }
+      - { check: exists, param: invoice, message: { en: Unknown invoice., bg: Непозната фактура. } }
+      - { check: notLinked, param: payment, link: settles, message: { en: This payment is already matched., bg: Плащането вече е съпоставено. } }
+      - { check: propertyIs, param: invoice, property: status, value: open, message: { en: The invoice is not open., bg: Фактурата не е отворена. } }
+    effect: { kind: link, type: Payment, link: settles }
