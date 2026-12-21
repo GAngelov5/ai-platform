@@ -69,6 +69,8 @@ CREATE TABLE IF NOT EXISTS ontology_source_records (
   seen_at     timestamptz NOT NULL,
   PRIMARY KEY (customer_id, mapping_id, source_key)
 ) PARTITION BY LIST (customer_id);
+-- The crosswalk: any system's key → the object. System identifiers live here, never as properties.
+CREATE INDEX IF NOT EXISTS ontology_source_records_key ON ontology_source_records (customer_id, source_key) WHERE state = 'active';
 
 CREATE TABLE IF NOT EXISTS ontology_events (
   customer_id text        NOT NULL,

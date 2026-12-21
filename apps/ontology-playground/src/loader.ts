@@ -454,6 +454,13 @@ export function loadCustomer(files: FileSource, dir: string): CustomerConfig {
     }
     for (const k of m.identity.matchOn) {
       if ("key" in k && !t.properties.has(k.key)) problems.push({ file: mfile, path: `mappings.${m.id}.identity`, message: `ключът за съвпадение ${k.key} не е свойство на ${m.type}` });
+      if ("source" in k && !mappingsFile.mappings.some((o) => o.source === k.source && o.from.entity === k.entity && o.type === m.type))
+        problems.push({ file: mfile, path: `mappings.${m.id}.identity`, message: `няма съпоставяне от ${k.source}/${k.entity} към ${m.type}, в чиито ключове да се търси` });
+    }
+    for (const [l, spec] of Object.entries(m.links)) {
+      const via = spec.via;
+      if ("source" in via && !mappingsFile.mappings.some((o) => o.source === via.source && o.from.entity === via.entity && o.type === spec.type))
+        problems.push({ file: mfile, path: `mappings.${m.id}.links.${l}`, message: `няма съпоставяне от ${via.source}/${via.entity} към ${spec.type}, в чиито ключове да се търси` });
     }
   }
   for (const id of customer.syncOrder) if (!ids.has(id)) problems.push({ file: `${dir}/customer.yaml`, path: "syncOrder", message: `непознато съпоставяне ${id}` });

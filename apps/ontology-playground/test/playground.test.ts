@@ -51,6 +51,17 @@ describe("schema layering", () => {
     const files: FileSource = { read: (p) => (p === "customers/agro/customer.yaml" ? disk.read(p).replace("syncOrder:", "syncOrder: [") : disk.read(p)) };
     expect(() => loadCustomer(files, "customers/agro")).toThrow(/customer\.yaml:\d+/);
   });
+  it("refuses a crosswalk lookup into a source that does not map to the type", () => {
+    const files: FileSource = {
+      read: (p) => (p === "customers/agro/mappings.yaml" ? disk.read(p).replace("{ source: sap, entity: customer, sourceKey: 'fields", "{ source: sap, entity: vendor, sourceKey: 'fields") : disk.read(p)),
+    };
+    expect(() => loadCustomer(files, "customers/agro")).toThrow(/sap\/vendor към Organization/);
+  });
+  it("keeps system identifiers out of the core types", () => {
+    const org = loadCustomer(disk, "customers/agro").schema.types.get("Organization");
+    expect(org?.properties.has("eik")).toBe(true);
+    expect(org?.properties.has("sapCustomerNo")).toBe(false);
+  });
   it("refuses write-back to SAP in the gap check", () => {
     const gaps = gapCheck(loadCustomer(disk, "customers/agro"));
     expect(gaps.find((g) => g.action === "confirmGoodsReceipt")?.status).toBe("refused");
@@ -110,6 +121,28 @@ describe("the ontology, end to end", () => {
     const results = await runEvals(db, configs, data);
     expect(results.filter((r) => !r.pass).map((r) => `${r.id}: ${r.detail} P=${String(r.precision)} R=${String(r.recall)}`)).toEqual([]);
   }, 30_000);
+
+  it("joins systems through the crosswalk of source keys", async () => {
+    const { c, d } = agro();
+    const rows = await withTenant(db, c.customer.id, async (tx) =>
+      (
+        await tx.query<{ source_key: string; pk: string; airtable: number; sales: number }>(`
+          SELECT s.source_key, s.pk,
+            (SELECT count(*)::int FROM ontology_source_records a WHERE a.pk = s.pk AND a.source = 'airtable') AS airtable,
+            (SELECT count(*)::int FROM ontology_links l WHERE l.to_pk = s.pk AND l.link = 'to') AS sales
+          FROM ontology_source_records s
+          WHERE s.source = 'sap' AND s.entity = 'customer' AND s.state = 'active'`)
+      ).rows,
+    );
+    // SAP and Airtable records of the same customer meet on one object, and SAP sales find it by SAP's key.
+    expect(rows.filter((r) => r.airtable > 0).length).toBeGreaterThan(200);
+    expect(rows.some((r) => r.sales > 0)).toBe(true);
+    const one = rows.find((r) => r.sales > 0);
+    if (one === undefined) throw new Error("no SAP customer with sales");
+    // A person can still say "client 100154": search finds the object by any system's key.
+    const found = await runSearch(db, c, viewerOf(c, "maria", d.truth.today), { text: one.source_key, type: "Organization" });
+    expect(found.rows.map((r) => r.pk)).toContain(one.pk);
+  });
 
   it("applies row rules and property visibility", async () => {
     const { c, d } = agro();

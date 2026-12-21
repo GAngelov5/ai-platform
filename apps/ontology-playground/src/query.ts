@@ -319,7 +319,7 @@ export async function runSearch(db: Db, config: CustomerConfig, v: Viewer, input
     if (props.length === 0) continue;
     const text = c.p(parsed.data.text);
     branches.push(
-      `(SELECT o.pk, o.type_id, o.doc - ${c.p(hiddenProperties(t, v))}::text[] AS doc, o.synced_at FROM ontology_objects o WHERE ${[...c.base(t, "o"), `(${props.map((p) => `${propExpr("o", p.name, p.type)} ILIKE '%' || ${text} || '%'`).join(" OR ")})`].join(" AND ")} LIMIT ${parsed.data.limit})`,
+      `(SELECT o.pk, o.type_id, o.doc - ${c.p(hiddenProperties(t, v))}::text[] AS doc, o.synced_at FROM ontology_objects o WHERE ${[...c.base(t, "o"), `(${[...props.map((p) => `${propExpr("o", p.name, p.type)} ILIKE '%' || ${text} || '%'`), `o.pk IN (SELECT s.pk FROM ontology_source_records s WHERE s.source_key = ${text} AND s.state = 'active')`].join(" OR ")})`].join(" AND ")} LIMIT ${parsed.data.limit})`,
     );
   }
   if (branches.length === 0) throw new QueryRefused(`за ${v.name} няма видимо съдържание за търсене`);

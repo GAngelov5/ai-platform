@@ -50,11 +50,11 @@ action lands (`recordVisit` → Airtable for Rapid).
    rules, evals }`.
 2. **Generic storage in PostgreSQL.** Tables: `ontology_objects`
    (`customer_id, type, id, properties jsonb, acl_groups text[], version,
-   source_refs`), `ontology_links`, and `ontology_identities` (external
-   keys: EIK, Airtable record ID, later SAP KUNNR → object ID). Properties
-   are validated against the pack schema on write. Hot keys get expression
-   indexes. A table per type would make every new pack a migration, which
-   breaks "packs are data".
+   source_refs`), `ontology_links`, and `ontology_identities` (the
+   crosswalk of system keys: Airtable record ID, later SAP KUNNR → object
+   ID; see decision 8). Properties are validated against the pack schema on
+   write. Hot keys get expression indexes. A table per type would make every
+   new pack a migration, which breaks "packs are data".
 3. **Permissions are enforced in the service, as in the knowledge service.**
    Object-level ACL groups come from the source (Airtable base groups, as in
    ADR 0017). Field-level policy is declared on the property, for example
@@ -77,6 +77,34 @@ action lands (`recordVisit` → Airtable for Rapid).
    write-back bindings and rule parameters. Checked at startup like the
    licence. The admin console shows them but doesn't edit them yet (the agent
    builder is mid-term).
+8. **System identifiers are never properties.** A key that exists only
+   because some system assigned it (Airtable record ID, SAP KUNNR, a
+   Salesforce Account ID, a second SAP company code's customer number) lives
+   only in `ontology_identities`, keyed by `(customer_id, source, entity,
+   key)`. One object can hold any number of them. Properties are reserved for
+   facts about the thing itself: EIK, VAT number, IBAN, a machine's serial
+   number. The test: would the value exist if we did not run that system?
+   - **Why:** a property per integration means every new connector changes
+     core or a pack, adds an index per type, and cannot hold two keys from
+     the same kind of system. That does not scale past a few integrations.
+   - **Matching:** a mapping matches its own key, then business identifiers,
+     then other systems' keys through the crosswalk:
+     `matchOn: [{ sourceKey: true }, { key: eik }, { source: sap, entity: customer, sourceKey: 'fields["Клиентски номер"]' }]`.
+   - **Links:** a record that names another system's key resolves through
+     the crosswalk: `via: { source: sap, entity: customer, sourceKey: fields.customerNo }`.
+   - **Write-back:** bindings ask the crosswalk for the target system's key
+     (`sourceKeyOf(params.organization, "airtable", "Клиенти")`).
+   - **People and agents:** `ontology.get` lists an object's sources and
+     keys; `ontology.search` finds an object by an exact system key
+     ("client 100154"). If a customer really wants a number shown as a
+     field, their layer may add a derived property read from the crosswalk.
+     Core and packs never do.
+   - **Cost:** one indexed lookup per reference, in the link phase of a
+     sync that already runs after all objects exist.
+   - **Proven in the playground:** `sapCustomerNo` was first modelled as a
+     core property and has been moved to the crosswalk. Objects, links,
+     review and quarantine counts stayed identical, and all 21 competency
+     questions still pass.
 
 ## How each step runs in the harness
 
@@ -135,7 +163,11 @@ O0 ─► O1 ─► O2 ─┬─► O3 ─┬─► O5 ─► O6 ─► O8 ─�
     `PackDef`, `CustomerOntologyConfig`.
   - A loader that composes core + packs + extensions and rejects conflicts:
     duplicate property, extension changing a core property's type, a link to
-    an unknown type.
+    an unknown type, and a crosswalk match or link naming a source and entity
+    that no mapping provides for that type.
+  - Review rule for packs (decision 8): no property holds a system
+    identifier. Pack review checks every new `…Id`/`…No` property against
+    the "would it exist without that system?" test.
   - The core pack: Organization (`eik` validated with the EIK checksum, 9 or
     13 digits; name; normalized name), Person, Document.
   - `normalizeOrgName` for Bulgarian company names (ООД/ЕООД/АД suffixes,
@@ -152,7 +184,9 @@ O0 ─► O1 ─► O2 ─┬─► O3 ─┬─► O5 ─► O6 ─► O8 ─�
   - Migration `0012_ontology.sql`: `ontology_objects`, `ontology_links`,
     `ontology_identities`, `ontology_sync_state`. Every row has
     `customer_id`. The unique key is `(customer_id, type, id)`. Identities
-    are unique per `(customer_id, scheme, value)`.
+    are unique per `(customer_id, source, entity, key)` and indexed by
+    `(customer_id, key)` for search. A merge moves the losing object's
+    identities to the survivor; nothing is copied into properties.
   - `OntologyRepository` (Drizzle) and `PolicyEnforcingOntologyService`:
     `get`, `find` (type, property filters, link traversal of depth 1,
     limit), and `upsertFromSource` (worker only). Field-level redaction by
@@ -161,7 +195,9 @@ O0 ─► O1 ─► O2 ─┬─► O3 ─┬─► O5 ─► O6 ─► O8 ─�
   - Audit events for reads by agents, and every write.
 - **Accept:** tests on a real Postgres (`packages/database/src/testing.ts`
   pattern): cross-customer isolation, object ACL, field redaction, identity
-  merge by EIK, and an idempotent re-upsert that doesn't bump the version.
+  merge by EIK, merge through another system's key in the crosswalk, an
+  object holding two keys from the same kind of system, and an idempotent
+  re-upsert that doesn't bump the version.
 - **Size:** medium · $5.
 
 ### O3 · Field Sales pack and the Rapid extension
@@ -194,8 +230,9 @@ O0 ─► O1 ─► O2 ─┬─► O3 ─┬─► O5 ─► O6 ─► O8 ─�
     text source keeps working, and its tests stay green unchanged.
   - Declarative mapping: Airtable table → type; field → property with
     converters (date, number, single select → enum, linked record → link,
-    "EIK as text" → identity). Unknown or unmapped fields are reported, not
-    dropped silently.
+    "EIK as text" → the `eik` property, used as a match key). The record ID
+    goes to the crosswalk, never to a property. Unknown or unmapped fields
+    are reported, not dropped silently.
   - The `ontology-sync` worker job runs after the scheduled ingest, under the
     same per-customer advisory lock. A full listing deletes objects whose
     source record is gone.
@@ -314,7 +351,7 @@ $1.54). Critical path: O0 → O1 → O2 → O3 → O4 → O5 → O6 → O7/O8 �
 |---|---|---|
 | B1 · Rules engine + Route | `RuleDef` evaluation, a `route-hygiene` workflow kind that proposes `excludeFromRoute` (no interest 3 times; the threshold is a customer parameter, 2 for the "second dealer"), and Route objects | Rapid asks for routes |
 | B2 · Dealers pack | Machine (serial number, delivery price visible only to back office), ServiceJob, manufacturer tasks (CLAAS) | Quote and service modules |
-| B3 · SAP connector, read-only | KNA1 (customers) → Organization as a second source with the same EIK identity, VBAK/VBAP (orders), and machine stock. Mapping templates | Rapid's SAP read user and interface are known (Stage 3) |
+| B3 · SAP connector, read-only | KNA1 (customers) → Organization as a second source, matched by EIK. KUNNR goes to the crosswalk (decision 8), not to a property, and VBAK/VBAP (orders) and machine stock find their customer through it. An Airtable field that copies the SAP number is a crosswalk match, not a property. Mapping templates | Rapid's SAP read user and interface are known (Stage 3) |
 | B4 · Mapping templates | Salesforce (Account → Organization, Event → Visit) and Dynamics templates. An extension used by 2–3 customers is promoted into a pack | Second customer |
 | B5 · Ontology-backed workflows | Pack-defined workflow kinds instead of hand-written `WorkflowKind`s. This is the step toward the agent builder | Phase 2 gate |
 | B6 · Object permissions from the source | Per-record ACL where the source exposes it (SAP sales org, Salesforce sharing) instead of per-base groups | Regulated customers |
@@ -335,6 +372,10 @@ model can propose.
 - **The shared Airtable accounts** make "who visited" unreliable in the
   source. `salesRep` comes from the platform sign-in (O6), and historic
   records without it stay "unknown" rather than guessed.
+- **Integration keys leaking into the model.** Adding `sapCustomerNo`,
+  `salesforceId`, … to core types feels quick and stops scaling at the
+  second or third connector. Decision 8 keeps them in the crosswalk; the
+  loader and pack review enforce it.
 - **Airtable limits** (100k API calls per month, 50k records): the ontology
   sync shares the text source's listing and runs after it, not twice. Check
   the call budget in O4 tests (calls per full run ≤ tables × pages).

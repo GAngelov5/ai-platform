@@ -66,7 +66,7 @@ export const QUESTIONS: Question[] = [
     customer: "cust_agro",
     persona: "maria",
     question: { en: "Which customers does the CRM call “new” although they bought a machine in the last 3 years?", bg: "Кои клиенти са „нови“ в CRM, а са купили машина през последните 3 години?" },
-    query: { start: { type: "Organization", where: { declaredStatus: "нов", isExistingCustomer: true } }, select: ["legalName", "sapCustomerNo", "declaredStatus"], limit: 200 },
+    query: { start: { type: "Organization", where: { declaredStatus: "нов", isExistingCustomer: true } }, select: ["legalName", "eik", "declaredStatus"], limit: 200 },
     expect: { kind: "set", key: "legalName", values: (t) => t.orgs.filter((o) => o.inAirtable && o.declaredStatus === "нов" && t.sales.some((s) => s.ownerName === o.name && s.soldOn >= addDays(t.today, -1095))).map((o) => o.name) },
   },
   {

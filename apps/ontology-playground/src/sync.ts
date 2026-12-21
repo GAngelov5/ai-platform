@@ -308,6 +308,16 @@ export interface SyncOptions {
   actor: string;
 }
 
+/** Evaluates a mapping expression; an empty or failing value counts as no value. */
+function evaluateOrNull(expr: string, ctx: Parameters<typeof evaluate>[1]): Json {
+  try {
+    const v = evaluate(expr, ctx);
+    return v === "" ? null : v;
+  } catch {
+    return null;
+  }
+}
+
 export async function runSync(db: Db, config: CustomerConfig, data: Dataset, opts: SyncOptions): Promise<SyncReport> {
   const started = performance.now();
   const runId = randomUUID().slice(0, 8);
@@ -397,10 +407,16 @@ export async function runSync(db: Db, config: CustomerConfig, data: Dataset, opt
         const keyValues: Json[] = [];
         if (pk === undefined) {
           for (const k of m.identity.matchOn) {
-            if (!("key" in k)) continue;
-            const v = props.get(k.key) ?? null;
-            keyValues.push(v);
-            pk = idx.get(m.type, k.key, v);
+            if ("key" in k) {
+              const v = props.get(k.key) ?? null;
+              keyValues.push(v);
+              pk = idx.get(m.type, k.key, v);
+            } else if ("source" in k) {
+              // Another system's key for the same thing, e.g. the SAP customer number kept in Airtable.
+              const v = evaluateOrNull(k.sourceKey, ctx);
+              const hit = v === null ? undefined : bySourceKey.get(`${k.source}|${k.entity}|${String(v)}`);
+              if (hit !== undefined && objects.get(hit)?.type === m.type) pk = hit;
+            }
             if (pk !== undefined) break;
           }
         }

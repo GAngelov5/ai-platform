@@ -4,7 +4,7 @@
  * code. Used in mappings (source → object) and bindings (action → connector).
  *
  *   excelSerialToDate(fields["Дата"])      splitRep(fields["Име"]).branch
- *   coalesce(fields.phone, "")             prop(params.organization, "sapCustomerNo")
+ *   coalesce(fields.phone, "")             sourceKeyOf(params.organization, "sap", "customer")
  */
 
 export type Json = string | number | boolean | null | Json[] | { [key: string]: Json };

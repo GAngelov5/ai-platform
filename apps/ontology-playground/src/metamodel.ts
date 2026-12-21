@@ -191,7 +191,20 @@ export const MappingSchema = z.strictObject({
   sourceKey: z.string(),
   type: IdentSchema,
   identity: z.strictObject({
-    matchOn: z.array(z.union([z.strictObject({ sourceKey: z.literal(true) }), z.strictObject({ key: IdentSchema })])).min(1),
+    /**
+     * In order: this record's own key, a business identifier (a property such as eik), or another
+     * system's key (`{ source, entity, sourceKey: expr }`), looked up in the crosswalk of source
+     * records. System identifiers are never properties of a type.
+     */
+    matchOn: z
+      .array(
+        z.union([
+          z.strictObject({ sourceKey: z.literal(true) }),
+          z.strictObject({ key: IdentSchema }),
+          z.strictObject({ source: SourceNameSchema, entity: z.string(), sourceKey: z.string() }),
+        ]),
+      )
+      .min(1),
     onNoMatch: z.enum(["create", "review", "skip"]),
     /** When a record lacks the first match key (e.g. no ЕИК) and this property looks like an existing object's, send it to review. */
     reviewOnSimilar: IdentSchema.optional(),

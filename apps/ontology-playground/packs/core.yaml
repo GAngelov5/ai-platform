@@ -34,7 +34,6 @@ types:
     properties:
       legalName: { type: string, indexed: true, required: true, label: { en: Legal name, bg: Наименование } }
       eik: { type: string, indexed: true, label: { en: ЕИК, bg: ЕИК } }
-      sapCustomerNo: { type: string, indexed: true, label: { en: ERP customer no., bg: Клиентски номер } }
       address: { type: string, label: { en: Address, bg: Адрес } }
       phone: { type: string, classification: pii, label: { en: Phone, bg: Телефон } }
     links:

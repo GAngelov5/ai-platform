@@ -57,13 +57,12 @@ mappings:
     sourceKey: fields.customerNo
     type: Organization
     identity:
-      matchOn: [{ sourceKey: true }, { key: eik }, { key: sapCustomerNo }]
+      matchOn: [{ sourceKey: true }, { key: eik }]
       onNoMatch: create
       reviewOnSimilar: legalName
     properties:
       legalName: trim(fields.name)
       eik: normalizeEik(fields.taxId)
-      sapCustomerNo: fields.customerNo
       address: concat(fields.street, ", ", fields.postcode, " ", fields.city)
     links:
       in: { type: Settlement, via: { key: { name: fields.city } } }
@@ -77,13 +76,14 @@ mappings:
     sourceKey: id
     type: Organization
     identity:
-      matchOn: [{ sourceKey: true }, { key: eik }, { key: sapCustomerNo }]
+      # The SAP customer number kept in Airtable is SAP's key, not a property:
+      # look it up in the crosswalk of SAP customer records.
+      matchOn: [{ sourceKey: true }, { key: eik }, { source: sap, entity: customer, sourceKey: 'fields["Клиентски номер"]' }]
       onNoMatch: create
       reviewOnSimilar: legalName
     properties:
       legalName: trim(fields["Фирма"])
       eik: normalizeEik(fields["ЕИК"])
-      sapCustomerNo: coalesce(fields["Клиентски номер"])
       phone: fields["Телефон"]
       farmedAreaHa: toNumber(fields["Обработваема земя (ха)"])
       declaredStatus: fields["Статус"]
@@ -146,7 +146,7 @@ mappings:
     identity: { matchOn: [{ sourceKey: true }], onNoMatch: create }
     properties: { documentNo: fields.documentNo, soldOn: sapDate(fields.date) }
     links:
-      to: { type: Organization, via: { key: { sapCustomerNo: fields.customerNo } } }
+      to: { type: Organization, via: { source: sap, entity: customer, sourceKey: fields.customerNo } }
       ofProduct: { type: Product, via: { key: { sku: fields.material } } }
 
   - id: sap-machines
@@ -161,7 +161,7 @@ mappings:
       warrantyUntil: sapDate(fields.warrantyEnd)
     links:
       ofProduct: { type: Product, via: { key: { sku: fields.material } } }
-      ownedBy: { type: Organization, via: { key: { sapCustomerNo: fields.owner } } }
+      ownedBy: { type: Organization, via: { source: sap, entity: customer, sourceKey: fields.owner } }
 
   - id: sap-service
     source: sap
@@ -260,7 +260,7 @@ mappings:
       status: mapValue("invoiceStatus", fields.status)
       amountEur: fields.amount
     links:
-      billTo: { type: Organization, via: { key: { sapCustomerNo: fields.customerNo } } }
+      billTo: { type: Organization, via: { source: sap, entity: customer, sourceKey: fields.customerNo } }
       forDeal: { type: Deal, via: { key: { dealNo: coalesce(fields.dealRef) } } }
 
   - id: sap-payments
