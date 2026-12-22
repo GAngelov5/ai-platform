@@ -13,7 +13,7 @@ import { MeetingDetailsBox } from "../MeetingDetailsBox";
 import { MeetingMenu, type MenuItem } from "../MeetingMenu";
 import { MeetingProgress } from "../MeetingProgress";
 import { badgeOf, LANG_KEY, lengthText, sourceOf, statusText, titleOf, useErrorText } from "../meetingView";
-import { useProtocolActions } from "../protocol";
+import { SAVED_MS, useProtocolActions } from "../protocol";
 import { ProtocolDocument } from "../ProtocolDocument";
 import { ProtocolSidebar, sideBox } from "../ProtocolSidebar";
 import { isTerminalMeeting as isTerminal } from "../status";
@@ -92,6 +92,13 @@ function MeetingBody({ detail, follow, logo }: { detail: MeetingDetail; follow: 
   const urlMoment = momentOf(params.get("t"));
   const [focus, setFocus] = useState<{ at: number; n: number } | undefined>(() => (urlMoment === undefined ? undefined : { at: urlMoment, n: 1 }));
   const drawerOpen = urlMoment !== undefined || params.get("transcript") === "1";
+  // Back from the editor after a save: say so for a moment, then tidy the URL.
+  const justSaved = params.get("saved") === "1";
+  useEffect(() => {
+    if (!justSaved) return;
+    const off = setTimeout(() => router.replace(pathname, { scroll: false }), SAVED_MS);
+    return () => clearTimeout(off);
+  }, [justSaved, router, pathname]);
 
   const stop = async () => {
     setStopping(true);
@@ -213,7 +220,7 @@ function MeetingBody({ detail, follow, logo }: { detail: MeetingDetail; follow: 
               <ProtocolDocument detail={detail} protocol={protocol} logo={logo} showLabels={showLabels} busy={actions.busy} onJump={jump} onTaskDone={(taskId, done) => void actions.setTaskDone(taskId, done)} />
             </div>
             <div className="min-w-0 flex-[1_1_300px]">
-              <ProtocolSidebar detail={detail} protocol={protocol} actions={actions} saved={actions.saved} showLabels={showLabels} onShowLabels={setShowLabels} onDetail={onDetail} errorText={errorText} />
+              <ProtocolSidebar detail={detail} protocol={protocol} actions={actions} saved={actions.saved || justSaved} showLabels={showLabels} onShowLabels={setShowLabels} onDetail={onDetail} errorText={errorText} />
             </div>
           </div>
           {drawerOpen && (

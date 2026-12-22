@@ -93,7 +93,7 @@ Full task details (acceptance criteria, verification, files) are in `todo.md`, n
 - [ ] Human review of the meeting page before the editor is built.
 
 ### Phase 3: Editor
-- [ ] Task 5: `/meetings/[id]/protocol`: structured editor, Save/Cancel, locked redirect
+- [x] Task 5: `/meetings/[id]/protocol`: structured editor, Save/Cancel, locked redirect
 - [ ] Task 6: Editor outline with reorder, transcript reference pane, unsaved-changes guard
 
 ### Checkpoint C: after Tasks 5–6

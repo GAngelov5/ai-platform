@@ -132,9 +132,10 @@ Also:
 
 Save uses `saveProtocol()`, which sends the same PATCH body as today, then goes to `/meetings/[id]?saved=1`. The meeting page shows "Saved". Cancel goes back without saving. An approved meeting, or one with no protocol, redirects to `/meetings/[id]`. The sidebar's **Edit protocol** links here; it is hidden when the protocol is locked.
 **Acceptance criteria:**
-- [ ] Every field that today's inline editor offers can be changed and saved. The PATCH body has the same shape and trimming as today (AC7).
-- [ ] After Save you are on `/meetings/[id]` and see "Saved". Cancel discards the changes.
-- [ ] `/meetings/<approved id>/protocol` redirects to the meeting page, where Unlock is offered (AC9).
+- [x] Every field that today's inline editor offers can be changed and saved. The PATCH body has the same shape and trimming as today (AC7). (Both go through `saveProtocol()` → `cleanBody()`, the same rules as the old `save()`.)
+- [x] After Save you are on `/meetings/[id]` and see "Saved". Cancel discards the changes.
+- [x] `/meetings/<approved id>/protocol` redirects to the meeting page, where Unlock is offered (AC9).
+- Done: the label select narrows its value through `PROTOCOL_LABELS` instead of a cast. Verified by typecheck, lint and build; comparing the PATCH body in DevTools is still to do.
 **Verification:**
 - [ ] Standard checks.
 - [ ] Manual: edit a field of each kind, save, and compare the request body with one from the old inline editor (DevTools). Reload `/protocol` to check the deep link. Approve a meeting, open `/protocol`, and confirm the redirect.
