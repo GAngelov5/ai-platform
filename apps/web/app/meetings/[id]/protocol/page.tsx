@@ -18,7 +18,7 @@ export default function EditProtocolPage() {
   const { me, config, refresh: refreshSession } = useSession();
   const { t } = useT();
   const errorText = useErrorText();
-  const { detail, missing, unreachable } = useMeeting(me ? id : undefined);
+  const { detail, missing, unreachable, onDetail, onMeeting } = useMeeting(me ? id : undefined);
   const meetingPage = `/meetings/${id}`;
   const editable = !!detail?.protocol && detail.meeting.approvedAt === null;
 
@@ -65,6 +65,8 @@ export default function EditProtocolPage() {
             errorText={errorText}
             onSaved={() => router.push(`${meetingPage}?saved=1`)}
             onCancel={() => router.push(meetingPage)}
+            onDetail={onDetail}
+            onMeeting={onMeeting}
           />
         ) : (
           <p className="text-muted">{unreachable ? t("meetings.unavailable") : t("common.loading")}</p>

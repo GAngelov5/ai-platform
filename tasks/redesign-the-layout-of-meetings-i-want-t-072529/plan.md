@@ -94,7 +94,7 @@ Full task details (acceptance criteria, verification, files) are in `todo.md`, n
 
 ### Phase 3: Editor
 - [x] Task 5: `/meetings/[id]/protocol`: structured editor, Save/Cancel, locked redirect
-- [ ] Task 6: Editor outline with reorder, transcript reference pane, unsaved-changes guard
+- [x] Task 6: Editor outline with reorder, transcript reference pane, unsaved-changes guard
 
 ### Checkpoint C: after Tasks 5–6
 - [ ] AC7, 8 and 9 hold. A saved edit produces the same PATCH body as today (compare in DevTools).

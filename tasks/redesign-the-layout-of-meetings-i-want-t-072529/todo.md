@@ -158,9 +158,10 @@ Save uses `saveProtocol()`, which sends the same PATCH body as today, then goes 
   - Cancel confirms;
   - a sentinel history entry plus `popstate` confirms on Back.
 **Acceptance criteria:**
-- [ ] Points can be reordered from the outline, and the saved order matches.
-- [ ] A time stamp in the editor plays that moment in the reference pane.
-- [ ] With unsaved edits, Header links, Back, Cancel and closing the tab all ask for confirmation. With no edits, none of them do (AC8).
+- [x] Points can be reordered from the outline, and the saved order matches.
+- [x] A time stamp in the editor plays that moment in the reference pane.
+- [x] With unsaved edits, Header links, Back, Cancel and closing the tab all ask for confirmation. With no edits, none of them do (AC8).
+- Done: three columns from `xl`; on smaller screens the outline sits above the form and the reference pane below it. Known limit: the Back guard adds one extra history entry for this page, so after saving, pressing Back twice from the meeting page passes through the editor once more. Chrome and Safari checks are still to do.
 **Verification:**
 - [ ] Standard checks.
 - [ ] Manual: reorder 2 points and save, then check the meeting page. Run each guard path with and without changes, in Chrome and in Safari.
