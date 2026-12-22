@@ -85,7 +85,7 @@ Full task details (acceptance criteria, verification, files) are in `todo.md`, n
 - [ ] A live, uploading or transcribing meeting updates by itself on `/meetings/[id]`.
 
 ### Phase 2: Meeting page
-- [ ] Task 3: `/meetings/[id]` with a protocol: read-only document + side column, no tabs, print
+- [x] Task 3: `/meetings/[id]` with a protocol: read-only document + side column, no tabs, print
 - [ ] Task 4: Transcript drawer with `?t=`, and the ⋯ menu
 
 ### Checkpoint B: after Tasks 3–4

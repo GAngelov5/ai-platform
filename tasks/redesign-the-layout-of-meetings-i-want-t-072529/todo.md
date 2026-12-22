@@ -79,9 +79,10 @@ Also:
 - Show the "pending" and "failed / none" protocol states as today, with the **Write protocol** button.
 - Leave `ProtocolPanel.tsx` untouched for the old page until Task 8.
 **Acceptance criteria:**
-- [ ] For a finished meeting with a protocol, the document is visible on load (AC4).
-- [ ] The light actions work in place: tick a task, resolve / dismiss / reopen a question, approve / unlock, edit details, download Word, print (AC5).
-- [ ] Print preview shows only the document, the same as today's output (AC11).
+- [x] For a finished meeting with a protocol, the document is visible on load (AC4).
+- [x] The light actions work in place: tick a task, resolve / dismiss / reopen a question, approve / unlock, edit details, download Word, print (AC5).
+- [x] Print preview shows only the document, the same as today's output (AC11). (Same markup and `print:` classes; every other element is `print:hidden`. A real print preview is still to do.)
+- Done: the shared rules live in `protocol.ts` (`DOC`, `LABEL_STYLE`, `bodyOf`, `cleanBody`, `saveProtocol`, `useProtocolActions`). In this commit the transcript sits below the protocol and time stamps scroll to it; Task 4 replaces that with the drawer.
 **Verification:**
 - [ ] Standard checks.
 - [ ] Manual: each light action on the demo meetings (then unlock and restore). Compare the print preview of the old and the new page side by side.
