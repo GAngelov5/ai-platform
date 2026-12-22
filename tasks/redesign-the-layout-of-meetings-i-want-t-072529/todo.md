@@ -276,3 +276,8 @@ Fix any gaps found. Check that no strings are hard-coded and every key exists in
 
 ### Checkpoint: Complete
 - [ ] All spec success criteria are met. Ready for human review.
+
+## Review (2026-12-22, commits a9c1ad2..33a587b)
+- **Fixed (Required):** moving or removing a point in the editor left the tasks' `point` ("т. N") and numeric question points on the old numbers. Fixed in `protocolEdits.ts` with tests (commit 0b0e086).
+- **Assumption:** the fix's tests use Node's built-in `node --test` (no new dependency), wired into `@platform/web`'s `test` script. This is not the Vitest runner that Q3 declined. Revert the `test` script if even that is unwanted.
+- **Open (Optional):** the list shows the empty state when the API is unreachable; Cancel/Save push a new history entry (Back returns to the editor); `?t=` is ignored before a protocol exists; the unsaved-changes guard still needs its manual browser check (Task 10).
