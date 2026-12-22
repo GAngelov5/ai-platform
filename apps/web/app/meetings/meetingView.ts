@@ -131,8 +131,8 @@ export const statusText = (t: Translate, m: MeetingView) => {
 
 export const platformName = (t: Translate, p: MeetingView["platform"]) => t(PLATFORM_KEY[p]);
 
-/** A meeting's title: the recording's file name, or the meeting app. */
-export const titleOf = (t: Translate, m: MeetingView) => (afterwards(m) ? m.meetingLink : platformName(t, m.platform));
+/** A meeting's title: its type from the details, else the recording's file name, or the meeting app. */
+export const titleOf = (t: Translate, m: MeetingView) => m.title?.trim() || (afterwards(m) ? m.meetingLink : platformName(t, m.platform));
 
 /** Under the title: where it came from (a recording, or the meeting link). */
 export const sourceOf = (t: Translate, m: MeetingView) => (afterwards(m) ? platformName(t, m.platform) : m.meetingLink.replace(/^https:\/\//, ""));

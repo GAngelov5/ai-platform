@@ -223,9 +223,9 @@ Delete `ProtocolPanel.tsx` and all form, poll and selection code from `page.tsx`
 - In `toView`, set `title` from `detailsOf(row).meetingType || null` and `openQuestions` from the stored protocol's open questions.
 - In the web app, `titleOf` prefers `title` and falls back to today's value. "Needs attention" counts open questions.
 **Acceptance criteria:**
-- [ ] `GET /api/meetings` returns `title` (the meeting type when set, null otherwise) and `openQuestions`.
-- [ ] Old clients and older stored rows are unaffected (both fields are optional and additive).
-- [ ] The list shows the meeting type as the title when it is set.
+- [x] `GET /api/meetings` returns `title` (the meeting type when set, null otherwise) and `openQuestions`.
+- [x] Old clients and older stored rows are unaffected (both fields are optional and additive).
+- [x] The list shows the meeting type as the title when it is set. (`titleOf` prefers it; done before Task 2, which the dependencies allow.)
 **Verification:**
 - [ ] `pnpm test`, with new cases in `apps/api/test/api.test.ts` (meeting type set → title; not set → null).
 - [ ] Standard checks.
