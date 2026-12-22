@@ -1,0 +1,262 @@
+# Todo: Meetings layout redesign (V1)
+
+Plan: `tasks/redesign-the-layout-of-meetings-i-want-t-072529/plan.md`. Spec: `specs/redesign-the-layout-of-meetings-i-want-t-072529.md`.
+
+**Standard checks for every task** (each "Verification" list below adds to these):
+- `pnpm typecheck`, `pnpm lint:changed` and `pnpm --filter @platform/web build` pass.
+- Read the `ts-lint-rules` skill before editing any `.ts` or `.tsx` file.
+- Every new string is in both `en` and `bg` in `packages/ui/src/i18n.tsx`.
+- Every new chrome element is `print:hidden`.
+- Today's capabilities are still reachable.
+
+---
+
+## Task 0: Approve the mockups and answer the open questions
+**Description:** The spec requires mockup approval before any code is written. The human reviews screens 1–5 and answers Q1–Q4 from the plan.
+**Acceptance criteria:**
+- [ ] Mockups approved, or the changes are recorded in the spec.
+- [ ] Q1 (title field), Q3 (web tests) and Q4 (invite button) are answered.
+**Verification:** The answers are written into the spec's Open Questions section.
+**Dependencies:** None. **Files:** the spec only. **Scope:** XS
+
+## Task 1: Move the view helpers and the polling hook out of `page.tsx`
+**Description:** A pure refactor with no visible change. Move the following out of `page.tsx`:
+- `afterwards`, `BADGE`, `STEP_OF`, `BOT_STEPS`, `badgeOf`, `steps` and `sizeText` → into `meetingView.ts`.
+- `statusText`, `titleOf`, `sourceOf`, `uploadHint` and `platformName` → into a `useMeetingText()` hook in the same file.
+- The poll effect and the `onMeeting` / `onDetail` handlers → into `useMeeting(id)`.
+
+`page.tsx` then uses the new files.
+**Acceptance criteria:**
+- [ ] `page.tsx` no longer defines these helpers or the poll effect. Its behaviour is unchanged.
+- [ ] `useMeeting(id)` returns `{ detail, missing, unreachable, refresh, setDetail, onMeeting, onDetail }`. It polls exactly as today: every 2.5 s, 2 final checks at 6 s, a 5 s retry when the server is unreachable, and it stops when cancelled.
+- [ ] A 404 sets `missing`.
+**Verification:**
+- [ ] Standard checks.
+- [ ] Manual: on the old `/meetings`, select each of the 3 meetings. Badges, steps and hints are unchanged. "Write again" on one meeting shows Writing… and then the new protocol, without a reload.
+**Dependencies:** Task 0
+**Files:**
+- `apps/web/app/meetings/page.tsx`
+- `apps/web/app/meetings/meetingView.ts` (new)
+- `apps/web/app/meetings/useMeeting.ts` (new)
+**Scope:** M
+
+## Task 2: `/meetings/[id]` for meetings in progress (screen 5)
+**Description:** A new route. It shows:
+- The page header: title, meta (date · source · language) and badge.
+- **Stop**, for meetings that are not finished.
+- The progress steps, the status hint and the "unreachable" note.
+- For meetings without a protocol yet, the transcript inline in the main column.
+
+An unknown id shows "Meeting not found" with a link back to `/meetings`. The old page's list rows get a small "Open" link to `/meetings/[id]`, so the new route can be reached.
+**Acceptance criteria:**
+- [ ] Reloading `/meetings/<id>` stays on that meeting. A wrong id shows Not found and a link back to the list (AC12).
+- [ ] A meeting that is live, transcribing or being written updates without a reload, and switches to its finished state by itself (AC10). Stop works.
+- [ ] The page has no `role="tablist"`.
+**Verification:**
+- [ ] Standard checks.
+- [ ] Manual: open an existing meeting, then a made-up id. Start "Write again" (or an upload) and watch the steps advance. In DevTools Network, polling stops after leaving the page.
+**Dependencies:** Task 1
+**Files:**
+- `apps/web/app/meetings/[id]/page.tsx` (new)
+- `apps/web/app/meetings/page.tsx` (Open link)
+- `packages/ui/src/i18n.tsx`
+**Scope:** M
+
+### Checkpoint A (after Tasks 1–2)
+- [ ] Standard checks are green. The old `/meetings` behaves exactly as before.
+- [ ] On `/meetings/[id]`, a meeting that is live, uploading or transcribing updates by itself.
+
+## Task 3: `/meetings/[id]` with a protocol: document and side column, no tabs, print
+**Description:** Build two new components from `ProtocolPanel`:
+- **`ProtocolDocument.tsx`**: the read-only branch. It keeps the time-stamp buttons, the labels toggle and the task "done" checkbox.
+- **`ProtocolSidebar.tsx`**: status and counts, the questions (resolve, dismiss, reopen), approval (approve, unlock), `MeetingDetailsBox`, downloads (Word, PDF) and the labels toggle.
+
+Also:
+- Move today's trimming `save()` into a shared `saveProtocol()` in `meetingView.ts` (or `protocolApi.ts`).
+- The meeting page shows the document in the main column and the sidebar on the side.
+- Show the "pending" and "failed / none" protocol states as today, with the **Write protocol** button.
+- Leave `ProtocolPanel.tsx` untouched for the old page until Task 8.
+**Acceptance criteria:**
+- [ ] For a finished meeting with a protocol, the document is visible on load (AC4).
+- [ ] The light actions work in place: tick a task, resolve / dismiss / reopen a question, approve / unlock, edit details, download Word, print (AC5).
+- [ ] Print preview shows only the document, the same as today's output (AC11).
+**Verification:**
+- [ ] Standard checks.
+- [ ] Manual: each light action on the demo meetings (then unlock and restore). Compare the print preview of the old and the new page side by side.
+**Dependencies:** Task 2
+**Files:**
+- `apps/web/app/meetings/[id]/page.tsx`
+- `apps/web/app/meetings/ProtocolDocument.tsx` (new)
+- `apps/web/app/meetings/ProtocolSidebar.tsx` (new)
+- `apps/web/app/meetings/meetingView.ts`
+- `packages/ui/src/i18n.tsx`
+**Scope:** M
+
+## Task 4: Transcript drawer with `?t=`, and the ⋯ menu
+**Description:**
+- **Drawer:** the **Transcript** header button and every time stamp in the document open a right-hand drawer (`role="dialog"`) that hosts `TranscriptPanel`. A time stamp sets `?t=<seconds>`; the header button sets `?transcript=1`. Loading the page with `?t=` opens the drawer at that moment. Esc and ✕ close the drawer, remove the parameter and return focus.
+- **⋯ menu:** offers Write again, Transcribe again and Delete. These calls move into `meetingActions.ts`. `TranscriptPanel` gains `actions={false}` so those buttons are not shown twice. Delete goes to `/meetings`.
+**Acceptance criteria:**
+- [ ] Clicking a time stamp opens the drawer scrolled to that line and playing, and the URL gains `?t=` (AC6).
+- [ ] Loading a URL with `?t=` opens the drawer at that moment.
+- [ ] Renaming voices, Transcribe again and Delete work. Delete lands on `/meetings`.
+**Verification:**
+- [ ] Standard checks.
+- [ ] Manual: click 2 different time stamps; reload with `?t=`; use only the keyboard (Tab to a time stamp, Enter, Esc, and focus returns). Rename a voice and restore it. Test Delete on a throwaway transcript meeting.
+**Dependencies:** Task 3
+**Files:**
+- `apps/web/app/meetings/[id]/page.tsx`
+- `apps/web/app/meetings/TranscriptPanel.tsx`
+- `apps/web/app/meetings/meetingActions.ts` (new)
+- `apps/web/app/meetings/TranscriptDrawer.tsx` (new)
+- `packages/ui/src/i18n.tsx`
+**Scope:** M
+
+### Checkpoint B (after Tasks 1–4)
+- [ ] Standard checks are green. The old `/meetings` still works in full.
+- [ ] AC4, 5, 6, 10, 11 and 12 pass on `/meetings/[id]`.
+- [ ] Human reviews the meeting page.
+
+## Task 5: `/meetings/[id]/protocol`: structured editor, Save/Cancel, locked redirect
+**Description:** A new route with `ProtocolEditor.tsx`. It has:
+- A sticky Save / Cancel bar with an unsaved-changes dot.
+- Header fields: meeting type, date, time.
+- Participants.
+- One card per point: title, summary, and typed items (label select and text, add and remove).
+- Add and remove points.
+- The task table: task, owner, deadline, origin, add and remove.
+
+Save uses `saveProtocol()`, which sends the same PATCH body as today, then goes to `/meetings/[id]?saved=1`. The meeting page shows "Saved". Cancel goes back without saving. An approved meeting, or one with no protocol, redirects to `/meetings/[id]`. The sidebar's **Edit protocol** links here; it is hidden when the protocol is locked.
+**Acceptance criteria:**
+- [ ] Every field that today's inline editor offers can be changed and saved. The PATCH body has the same shape and trimming as today (AC7).
+- [ ] After Save you are on `/meetings/[id]` and see "Saved". Cancel discards the changes.
+- [ ] `/meetings/<approved id>/protocol` redirects to the meeting page, where Unlock is offered (AC9).
+**Verification:**
+- [ ] Standard checks.
+- [ ] Manual: edit a field of each kind, save, and compare the request body with one from the old inline editor (DevTools). Reload `/protocol` to check the deep link. Approve a meeting, open `/protocol`, and confirm the redirect.
+**Dependencies:** Task 3
+**Files:**
+- `apps/web/app/meetings/[id]/protocol/page.tsx` (new)
+- `apps/web/app/meetings/ProtocolEditor.tsx` (new)
+- `apps/web/app/meetings/ProtocolSidebar.tsx`
+- `apps/web/app/meetings/[id]/page.tsx`
+- `packages/ui/src/i18n.tsx`
+**Scope:** M
+
+## Task 6: Editor outline with reorder, transcript reference pane, unsaved-changes guard
+**Description:**
+- **Outline:** a column listing the points. Clicking a point jumps to its card. Up and down buttons reorder points (no drag-and-drop library); task `point` numbers are left to the server, as today.
+- **Reference pane:** `TranscriptPanel` with `actions={false}`. Clicking an item's time stamp in the form scrolls and plays it there.
+- **Guard:** while there are unsaved changes:
+  - `beforeunload` is set;
+  - a capture-phase click listener confirms before in-app links are followed;
+  - Cancel confirms;
+  - a sentinel history entry plus `popstate` confirms on Back.
+**Acceptance criteria:**
+- [ ] Points can be reordered from the outline, and the saved order matches.
+- [ ] A time stamp in the editor plays that moment in the reference pane.
+- [ ] With unsaved edits, Header links, Back, Cancel and closing the tab all ask for confirmation. With no edits, none of them do (AC8).
+**Verification:**
+- [ ] Standard checks.
+- [ ] Manual: reorder 2 points and save, then check the meeting page. Run each guard path with and without changes, in Chrome and in Safari.
+**Dependencies:** Task 5
+**Files:**
+- `apps/web/app/meetings/ProtocolEditor.tsx`
+- `apps/web/app/meetings/[id]/protocol/page.tsx`
+- `apps/web/app/meetings/useUnsavedGuard.ts` (new)
+- `packages/ui/src/i18n.tsx`
+**Scope:** M
+
+### Checkpoint C (after Tasks 5–6)
+- [ ] Standard checks are green. AC7, 8 and 9 pass.
+- [ ] Human reviews the editor.
+
+## Task 7: `/meetings/new` with the four choice cards
+**Description:** Move the upload, record, transcript and invite flows out of `page.tsx` into `new/page.tsx`:
+- The tabs become choice cards: Upload / Record / Paste or attach a transcript / Invite the notetaker. The choice is kept in `?source=`.
+- The Details form sits below the cards (not shown for invite, as today).
+- On success, `router.push('/meetings/<id>')`.
+- Errors, the progress bar, Cancel and the Recorder's saved recording behave as today.
+- The cards follow the feature flags, and the default source follows `meetingUploadsEnabled`.
+**Acceptance criteria:**
+- [ ] Each of the 4 sources creates a meeting and lands on `/meetings/<newId>` showing its progress (AC3).
+- [ ] An oversized file, a failed upload and Cancel during an upload behave as today.
+- [ ] With `meetingUploadsEnabled` or `meetingBotEnabled` off, the matching cards are hidden. Reloading `/meetings/new?source=transcript` keeps that choice (AC12, AC14).
+**Verification:**
+- [ ] Standard checks.
+- [ ] Manual: paste a short transcript, upload a small audio file, cancel an upload mid-way, and invite with a bad link (expect the error text). Toggle the flags in the API env.
+**Dependencies:** Task 1 (and Task 2, for where it lands)
+**Files:**
+- `apps/web/app/meetings/new/page.tsx` (new)
+- `apps/web/app/meetings/meetingView.ts`
+- `packages/ui/src/i18n.tsx`
+**Scope:** M. The code mostly moves.
+
+## Task 8: `/meetings` as the list only; remove the old code
+**Description:** Rewrite `page.tsx` as the list:
+- A header with **＋ New meeting** and **Invite the notetaker** (as Q4 decides), each shown only when its flag is on.
+- Filter chips: All / Needs attention / Approved. "Needs attention" means a draft with open questions, failed, or awaiting admission / needs help.
+- A client-side search over title, source and date.
+- A full-width table with title, date, source · language, length and badge. On narrow screens, rows become cards. Each row is a link to `/meetings/[id]`.
+- The empty state keeps today's text, plus a **＋ New meeting** button.
+
+Delete `ProtocolPanel.tsx` and all form, poll and selection code from `page.tsx`.
+**Acceptance criteria:**
+- [ ] `/meetings` shows all meetings, newest first, with today's badges. It has no form. Clicking a row opens the meeting (AC1).
+- [ ] With no meetings, the empty text and **＋ New meeting** are shown (AC2).
+- [ ] `ProtocolPanel.tsx` is gone and `grep -r ProtocolPanel apps/web` is empty. The header buttons follow the flags (AC14).
+**Verification:**
+- [ ] Standard checks.
+- [ ] Manual: the 3 demo meetings show, and the filters and search narrow them. Check a narrow window (≈ 390 px). Check the empty state, for example with a fresh user.
+**Dependencies:** Tasks 2, 3, 4, 5 and 7
+**Files:**
+- `apps/web/app/meetings/page.tsx`
+- `apps/web/app/meetings/ProtocolPanel.tsx` (deleted)
+- `apps/web/app/meetings/meetingView.ts` (filters)
+- `packages/ui/src/i18n.tsx`
+**Scope:** M
+
+## Task 9: (only if Q1 = yes) `title` and `openQuestions` on `MeetingView`
+**Description:**
+- In the contract, add optional fields: `title: z.string().nullable().optional()` and `openQuestions: z.number().optional()`.
+- In `toView`, set `title` from `detailsOf(row).meetingType || null` and `openQuestions` from the stored protocol's open questions.
+- In the web app, `titleOf` prefers `title` and falls back to today's value. "Needs attention" counts open questions.
+**Acceptance criteria:**
+- [ ] `GET /api/meetings` returns `title` (the meeting type when set, null otherwise) and `openQuestions`.
+- [ ] Old clients and older stored rows are unaffected (both fields are optional and additive).
+- [ ] The list shows the meeting type as the title when it is set.
+**Verification:**
+- [ ] `pnpm test`, with new cases in `apps/api/test/api.test.ts` (meeting type set → title; not set → null).
+- [ ] Standard checks.
+**Dependencies:** Task 1 (Task 8 to show it)
+**Files:**
+- `packages/contracts/src/index.ts`
+- `apps/api/src/meetings.service.ts`
+- `apps/api/test/api.test.ts`
+- `apps/web/app/meetings/meetingView.ts`
+**Scope:** S
+
+### Checkpoint D (after Tasks 7–9)
+- [ ] Standard checks and `pnpm test` are green. AC1, 2, 3 and 14 pass.
+
+## Task 10: Final pass: i18n, flags, the full manual checklist
+**Description:** Run AC1–14 from the spec one by one, in `en` and in `bg`. Cover:
+- a live or uploading meeting
+- print preview
+- an edit with a reorder
+- the unsaved-changes prompt
+- an approved meeting's `/protocol` redirect
+- each feature flag turned off
+
+Fix any gaps found. Check that no strings are hard-coded and every key exists in both languages.
+**Acceptance criteria:**
+- [ ] Every AC in the spec passes, and every success criterion holds.
+- [ ] typecheck, lint:changed, test, build and smoke are green.
+**Verification:**
+- [ ] `pnpm typecheck && pnpm lint:changed && pnpm test && pnpm --filter @platform/web build && pnpm smoke`
+- [ ] The manual checklist is recorded in the final report.
+**Dependencies:** Tasks 1–9
+**Files:** any small fixes, plus `packages/ui/src/i18n.tsx`. **Scope:** S
+
+### Checkpoint: Complete
+- [ ] All spec success criteria are met. Ready for human review.
