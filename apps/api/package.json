@@ -15,7 +15,8 @@
     "dev": "node --env-file-if-exists=../../.env --conditions=@platform/source --import tsx --watch src/main.ts",
     "start": "node dist/main.js",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "e2e:server": "node --conditions=@platform/source --import tsx test/e2e-server.ts"
   },
   "dependencies": {
     "@nestjs/common": "^12.1.0",
