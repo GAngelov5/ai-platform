@@ -7,7 +7,7 @@
 
 # Spec: Meetings layout redesign — V1
 
-Status: in progress (mockups and plan accepted; open questions resolved by assumption below)
+Status: implemented; the manual browser checklist is still to be run (see the todo's Task 10)
 
 ## Objective
 

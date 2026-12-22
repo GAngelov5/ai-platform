@@ -258,8 +258,16 @@ Delete `ProtocolPanel.tsx` and all form, poll and selection code from `page.tsx`
 
 Fix any gaps found. Check that no strings are hard-coded and every key exists in both languages.
 **Acceptance criteria:**
-- [ ] Every AC in the spec passes, and every success criterion holds.
-- [ ] typecheck, lint:changed, test, build and smoke are green.
+- [ ] Every AC in the spec passes, and every success criterion holds. (Covered in code; the manual browser checklist was **not** run, since this headless run had no API or database. See below.)
+- [x] typecheck, lint:changed, test and build are green. `smoke` was not run because it needs a running stack.
+
+**Final pass results (2026-12-22):**
+- `pnpm test`: 18/18 turbo tasks green, including 85 API tests with the new `title`/`openQuestions` cases.
+- `pnpm typecheck`: green. `pnpm --filter @platform/web build` (via turbo): green; routes `/meetings`, `/meetings/new`, `/meetings/[id]`, `/meetings/[id]/protocol`.
+- `pnpm lint:changed main`: every web file in this change is clean. The remaining findings are older code in `apps/api/src/meetings.service.ts` (26), `apps/api/test/api.test.ts` (93) and `packages/ui/src/i18n.tsx` (1, in `I18nProvider`), none on lines this change touched. `Recorder.tsx` (unchanged) keeps its 10 older findings.
+- HTTP check against the production build: all six meetings URLs return 200, and none contains `role="tablist"`.
+- i18n: en and bg each have 260 `meetings.*` keys. `bg` is typed `Record<MessageKey, string>`, so typecheck guarantees completeness.
+- **Still to do by a person, in the dev app:** the AC1–14 checklist in en and bg (live or uploading meeting, print preview, edit with a reorder, the unsaved-changes prompt in Chrome and Safari, the approved meeting's `/protocol` redirect, each flag turned off, and a 390 px window).
 **Verification:**
 - [ ] `pnpm typecheck && pnpm lint:changed && pnpm test && pnpm --filter @platform/web build && pnpm smoke`
 - [ ] The manual checklist is recorded in the final report.

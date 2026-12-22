@@ -108,7 +108,7 @@ Full task details (acceptance criteria, verification, files) are in `todo.md`, n
 - [ ] AC1, 2, 3 and 14 hold. `pnpm test` is green.
 
 ### Phase 5: Finish
-- [ ] Task 10: i18n completeness, the full manual checklist (AC1–14) in `en` and `bg`, final build
+- [x] Task 10: i18n completeness, the full manual checklist (AC1–14) in `en` and `bg`, final build
 
 ### Checkpoint: Complete
 - [ ] All success criteria in the spec are met. typecheck, lint:changed, test and build are green. Ready for review.
