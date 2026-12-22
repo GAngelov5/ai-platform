@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { beforeAll, describe, expect, it } from "vitest";
-import { ActionRefused, approve, gapCheck, propose, tamper } from "../src/actions.js";
+import { ActionRefused, approve, gapCheck, propose, suggestMatches, tamper } from "../src/actions.js";
 import { runEvals } from "../src/competency.js";
 import { evaluate } from "../src/expr.js";
 import type { Json } from "../src/expr.js";
@@ -187,5 +187,20 @@ describe("the ontology, end to end", () => {
     await expect(approve(db, c, d, ivan, p2.id, p2.hash, "ok")).rejects.toBeInstanceOf(ActionRefused);
     await expect(propose(db, c, ivan, "recordVisit", { ...params, visitedOn: "2027-02-01" }, d.truth.today)).rejects.toThrow(/future/);
     await expect(propose(db, c, viewerOf(c, "stefan", d.truth.today), "confirmGoodsReceipt", {}, d.truth.today)).rejects.toThrow(/SAP/);
+  }, 30_000);
+
+  it("refreshes only what an action touched, and events name the changed properties", async () => {
+    const { c, d } = agro();
+    const petar = viewerOf(c, "petar", d.truth.today);
+    const s = (await suggestMatches(db, c, petar)).find((x) => x.confidence === "high");
+    expect(s).toBeDefined();
+    if (s === undefined) return;
+    const interests = async () => withTenant(db, c.customer.id, async (tx) => (await tx.query<{ h: string }>("SELECT string_agg(hash, ',' ORDER BY pk) AS h FROM ontology_objects WHERE type_id = 'Interest'")).rows[0]?.h);
+    const before = await interests();
+    const p = await propose(db, c, petar, "matchPayment", { payment: s.payment.pk, invoice: s.invoice.pk }, d.truth.today);
+    await approve(db, c, d, petar, p.id, p.hash, "ok");
+    expect(await interests()).toBe(before);
+    const ev = await withTenant(db, c.customer.id, async (tx) => (await tx.query<{ changed: string[] }>("SELECT changed FROM ontology_events WHERE pk = $1 ORDER BY id DESC LIMIT 1", [s.invoice.pk])).rows[0]?.changed);
+    expect(ev).toContain("matchedPayments");
   }, 30_000);
 });

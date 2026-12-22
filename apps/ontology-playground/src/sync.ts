@@ -329,7 +329,8 @@ export async function runSync(db: Db, config: CustomerConfig, data: Dataset, opt
     return await withTenant(db, config.customer.id, async (tx) => {
       const { objects, srcs, links: existingLinks } = await loadState(tx);
       const initial = objects.size === 0;
-      const before = new Map([...objects].map(([pk, o]) => [pk, { hash: o.hash, tombstoned: o.tombstoned, doc: o.doc }]));
+      // A copy: later steps (derived properties) change docs in place, and events must still see what changed.
+      const before = new Map([...objects].map(([pk, o]) => [pk, { hash: o.hash, tombstoned: o.tombstoned, doc: { ...o.doc } }]));
       const idx = new Indexes(objects);
       const order = config.customer.syncOrder.filter((id) => opts.only === undefined || opts.only.includes(id));
       const mappings = order.flatMap((id) => config.mappings.filter((m) => m.id === id));
@@ -575,8 +576,11 @@ export async function runSync(db: Db, config: CustomerConfig, data: Dataset, opt
       let extractor: SyncReport["extractor"] = null;
       const ex = config.customer.extractors[0];
       const extractorLinks: LinkRow[] = [];
-      const allLinks = () => [...existingLinks.filter((l) => !mappings.some((m) => m.id === l.mapping_id) && l.mapping_id !== `extractor:${ex?.id ?? ""}`), ...newLinks, ...extractorLinks];
-      if (ex !== undefined && schema.types.has(ex.produces)) {
+      // A targeted refresh (after an action) extracts again only if it re-read the extractor's input;
+      // otherwise it keeps the interests and their links as they are.
+      const extract = ex !== undefined && schema.types.has(ex.produces) && (opts.only === undefined || mappings.some((m) => m.type === ex.from));
+      const allLinks = () => [...existingLinks.filter((l) => !mappings.some((m) => m.id === l.mapping_id) && !(extract && l.mapping_id === `extractor:${ex?.id ?? ""}`)), ...newLinks, ...extractorLinks];
+      if (extract) {
         const t0 = performance.now();
         const products = [...objects.values()].filter((o) => o.type === "Product" && !o.tombstoned);
         const aliases = productAliases(products);
