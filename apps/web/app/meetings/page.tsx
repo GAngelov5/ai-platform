@@ -1,33 +1,19 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { MEETING_LANGUAGES, type MeetingDetail, type MeetingDetails, type MeetingStatus, type MeetingView } from "@platform/contracts";
-import { useT, type MessageKey } from "@platform/ui";
+import { MEETING_LANGUAGES, type MeetingDetail, type MeetingDetails, type MeetingView } from "@platform/contracts";
+import { useT } from "@platform/ui";
 import { api, ApiRequestError, uploadFile } from "../../lib/api";
 import { useSession } from "../../lib/useSession";
 import { Header } from "../Header";
 import { DetailsForm, EMPTY_DETAILS } from "./DetailsForm";
 import { ProtocolPanel } from "./ProtocolPanel";
 import { clearSavedRecording, Recorder } from "./Recorder";
+import { badgeOf, hintOf, LANG_KEY, sizeText, sourceOf, statusText, steps, titleOf, useErrorText } from "./meetingView";
 import { isTerminalMeeting as isTerminal } from "./status";
 import { TranscriptPanel } from "./TranscriptPanel";
 import { bgDate, bgTime, buttonClass, primaryClass } from "./ui";
-
-const BADGE: Record<MeetingStatus, string> = {
-  requested: "bg-panel text-ink-2",
-  joining: "bg-panel text-ink-2",
-  awaiting_admission: "bg-warn-bg text-warn-ink",
-  needs_help: "bg-alert-bg text-alert-ink",
-  active: "bg-ok-bg text-brand",
-  stopping: "bg-panel text-ink-2",
-  transcribing: "bg-ok-bg text-brand",
-  completed: "bg-brand-soft text-brand",
-  failed: "bg-surface text-danger border border-danger-line",
-};
-
-/** Which of the bot's steps a status has reached (0-based); failed shows where it stopped. */
-const STEP_OF: Record<MeetingStatus, number> = { requested: 0, joining: 0, awaiting_admission: 0, needs_help: 0, active: 2, stopping: 3, transcribing: 0, completed: 3, failed: 0 };
-const BOT_STEPS: MessageKey[] = ["meetings.step.invited", "meetings.step.admitted", "meetings.step.recording"];
+import { useMeeting } from "./useMeeting";
 
 /** Recordings people make of meetings: any audio, and video (only its sound is used). */
 const ACCEPT = "audio/*,video/*,.m4a,.mp3,.wav,.ogg,.oga,.opus,.webm,.mp4,.m4v,.mov,.mkv,.aac,.flac,.amr,.3gp,.wma";
@@ -37,34 +23,17 @@ const TRANSCRIPT_ACCEPT = ".txt,.vtt,.srt,.md,text/plain,text/vtt";
 /** The API takes transcripts of up to 2 MB. */
 const MAX_TRANSCRIPT_BYTES = 2 * 1024 * 1024;
 
-/** Meetings that were never live: an uploaded recording, or an added transcript. */
-const afterwards = (m: MeetingView) => m.platform === "upload" || m.platform === "transcript";
-
-const sizeText = (bytes: number) =>
-  bytes >= 1024 ** 3 && bytes % 1024 ** 3 === 0
-    ? `${bytes / 1024 ** 3} GB`
-    : bytes < 1024 ** 2
-      ? `${Math.max(1, Math.round(bytes / 1024))} KB`
-      : bytes < 10 * 1024 ** 2
-        ? `${(bytes / 1024 ** 2).toFixed(1)} MB`
-        : `${Math.round(bytes / 1024 ** 2)} MB`;
-
 export default function MeetingsPage() {
   const { me, config, refresh } = useSession();
-  const { t, tm, when } = useT();
-  const errorText = (err: unknown) =>
-    err instanceof ApiRequestError && err.body?.error
-      ? tm(`meetings.error.${err.body.error === "invalid_request" ? "meeting_invalid_link" : err.body.error}`, err.message)
-      : (err as Error).message;
+  const { t, when } = useT();
+  const errorText = useErrorText();
   const [meetings, setMeetings] = useState<MeetingView[]>();
   const [selectedId, setSelectedId] = useState<string>();
-  const [detail, setDetail] = useState<MeetingDetail>();
   const [link, setLink] = useState("");
   const [language, setLanguage] = useState<(typeof MEETING_LANGUAGES)[number]>("bg");
   const [sending, setSending] = useState(false);
   const [stopping, setStopping] = useState(false);
   const [error, setError] = useState<string>();
-  const [unreachable, setUnreachable] = useState(false);
   const [tab, setTab] = useState<"protocol" | "transcript">();
   const [focus, setFocus] = useState<{ at: number; n: number }>();
 
@@ -106,37 +75,7 @@ export default function MeetingsPage() {
     if (me) void loadList().catch(() => setMeetings([]));
   }, [me, loadList]);
 
-  // Follow the selected meeting: every 2.5 s while it is live or being transcribed and while the
-  // protocol is being written; a couple more times after a bot meeting ends, for the last lines.
-  const [pollKey, setPollKey] = useState(0);
-  useEffect(() => {
-    if (!selectedId) return;
-    let cancelled = false;
-    let timer: ReturnType<typeof setTimeout>;
-    let finalChecks = 0;
-    const tick = async () => {
-      try {
-        const d = await api<MeetingDetail>(`/api/meetings/${selectedId}`);
-        if (cancelled) return;
-        setUnreachable(false);
-        setDetail(d);
-        setMeetings((list) => list?.map((m) => (m.id === d.meeting.id ? d.meeting : m)));
-        if (!isTerminal(d.meeting.status) || d.meeting.protocolStatus === "pending") timer = setTimeout(tick, 2500);
-        else if (d.meeting.protocolStatus === "none" && !afterwards(d.meeting) && finalChecks++ < 2) timer = setTimeout(tick, 6000);
-      } catch (e) {
-        if (cancelled) return;
-        if (e instanceof ApiRequestError && e.status === 404) return setDetail(undefined);
-        setUnreachable(true);
-        timer = setTimeout(tick, 5000);
-      }
-    };
-    setDetail((d) => (d?.meeting.id === selectedId ? d : undefined));
-    void tick();
-    return () => {
-      cancelled = true;
-      clearTimeout(timer);
-    };
-  }, [selectedId, pollKey]);
+  const { detail, unreachable, refresh: follow, onDetail, onMeeting, onMeetingView } = useMeeting(selectedId, (m) => setMeetings((list) => list?.map((x) => (x.id === m.id ? m : x))));
 
   useEffect(() => {
     setTab(undefined);
@@ -179,7 +118,7 @@ export default function MeetingsPage() {
       setDetails(freshDetails());
       setMeetings((list) => [m, ...(list ?? []).filter((x) => x.id !== m.id)]);
       setSelectedId(m.id);
-      setPollKey((k) => k + 1);
+      follow();
     } catch (err) {
       if ((err as Error).name !== "AbortError") setUploadError(err instanceof ApiRequestError && err.status === 0 ? t("meetings.upload.failed") : errorText(err));
     } finally {
@@ -213,7 +152,7 @@ export default function MeetingsPage() {
       setDetails(freshDetails());
       setMeetings((list) => [m, ...(list ?? []).filter((x) => x.id !== m.id)]);
       setSelectedId(m.id);
-      setPollKey((k) => k + 1);
+      follow();
     } catch (err) {
       if ((err as Error).name !== "AbortError") setUploadError(err instanceof ApiRequestError && err.status === 0 ? t("meetings.upload.failed") : errorText(err));
     } finally {
@@ -242,9 +181,7 @@ export default function MeetingsPage() {
     setStopping(true);
     setError(undefined);
     try {
-      const m = await api<MeetingView>(`/api/meetings/${id}/stop`, { method: "POST" });
-      setDetail((d) => (d && d.meeting.id === id ? { ...d, meeting: m } : d));
-      setMeetings((list) => list?.map((x) => (x.id === m.id ? m : x)));
+      onMeetingView(await api<MeetingView>(`/api/meetings/${id}/stop`, { method: "POST" }));
     } catch (err) {
       setError(errorText(err));
     } finally {
@@ -252,20 +189,9 @@ export default function MeetingsPage() {
     }
   };
 
-  /** A meeting changed by an action (protocol written again, transcribed again): followed again. */
-  const onMeeting = (m: MeetingView) => {
-    setDetail((d) => (d && d.meeting.id === m.id ? { ...d, meeting: m, protocol: null, protocolError: null, ...(m.status === "transcribing" ? { segments: [] } : {}) } : d));
-    setMeetings((list) => list?.map((x) => (x.id === m.id ? m : x)));
-    setPollKey((k) => k + 1);
-  };
-  const onDetail = (d: MeetingDetail) => {
-    setDetail(d);
-    setMeetings((list) => list?.map((x) => (x.id === d.meeting.id ? d.meeting : x)));
-  };
   const onDeleted = () => {
     const rest = (meetings ?? []).filter((x) => x.id !== selectedId);
     setMeetings(rest);
-    setDetail(undefined);
     setSelectedId(rest[0]?.id);
   };
 
@@ -273,59 +199,6 @@ export default function MeetingsPage() {
   const sel = selected?.meeting ?? meetings?.find((m) => m.id === selectedId);
   const ended = !!sel && isTerminal(sel.status) && (selected?.segments.length ?? 0) > 0;
   const shownTab = ended ? (tab ?? "protocol") : "transcript";
-  const platformName = (p: MeetingView["platform"]) => t(`meetings.platform.${p}` as MessageKey);
-  const statusText = (m: MeetingView) => {
-    if (m.status === "completed") {
-      if (m.approvedAt) return t("meetings.badge.approved");
-      if (m.protocolStatus === "pending") return t("meetings.badge.writing");
-      if (m.protocolStatus === "ready") return t("meetings.badge.draft");
-      if (m.protocolStatus === "failed") return t("meetings.badge.protocolFailed");
-    }
-    return t((afterwards(m) && (m.status === "completed" || m.status === "failed") ? `meetings.upload.status.${m.status}` : `meetings.status.${m.status}`) as MessageKey);
-  };
-  const badgeOf = (m: MeetingView) =>
-    m.status === "completed" && m.protocolStatus === "ready" && !m.approvedAt ? "bg-warn-bg text-warn-ink" : m.status === "completed" && m.protocolStatus === "failed" ? BADGE.failed : BADGE[m.status];
-  /** A meeting's title: the recording's file name, or the meeting app. */
-  const titleOf = (m: MeetingView) => (afterwards(m) ? m.meetingLink : platformName(m.platform));
-  /** Under the title: where it came from (a recording, or the meeting link). */
-  const sourceOf = (m: MeetingView) => (afterwards(m) ? platformName(m.platform) : m.meetingLink.replace(/^https:\/\//, ""));
-  const uploadHint = (m: MeetingView) => {
-    if (m.status === "completed") return m.approvedAt ? t("meetings.upload.hint.approved") : t("meetings.upload.hint.completed");
-    if (m.status === "failed") return m.hasRecording ? t("meetings.upload.hint.failedKept") : t("meetings.upload.hint.failed");
-    const minutes = m.progress?.estimateSeconds != null ? Math.max(1, Math.ceil(m.progress.estimateSeconds / 60)) : undefined;
-    const ahead = (m.progress?.queuePosition ?? 1) - 1;
-    if (ahead > 0 && minutes) return t("meetings.upload.hint.queued", { n: ahead, minutes });
-    return minutes ? t("meetings.upload.hint.minutes", { minutes }) : t("meetings.upload.hint.working");
-  };
-
-  const steps = (m: MeetingView) => {
-    const protocolReady = m.protocolStatus === "ready" || m.protocolStatus === "failed";
-    const tail = [
-      { step: "meetings.step.protocol" as MessageKey, reached: protocolReady, current: m.protocolStatus === "pending", busy: true, live: false },
-      { step: "meetings.step.approved" as MessageKey, reached: !!m.approvedAt, current: m.protocolStatus === "ready" && !m.approvedAt, busy: false, live: false },
-    ];
-    if (m.platform === "transcript") {
-      return [{ step: "meetings.step.transcriptAdded" as MessageKey, reached: true, current: false, busy: false, live: false }, ...tail];
-    }
-    if (m.platform === "upload") {
-      return [
-        { step: "meetings.step.uploaded" as MessageKey, reached: m.status !== "failed", current: false, busy: false, live: false },
-        { step: "meetings.step.transcribing" as MessageKey, reached: m.status === "completed", current: m.status === "transcribing", busy: true, live: false },
-        ...tail,
-      ];
-    }
-    return [
-      ...BOT_STEPS.map((step, i) => ({
-        step,
-        reached: m.status !== "failed" && (i <= STEP_OF[m.status] || (i === 1 && STEP_OF[m.status] >= 2)),
-        current: !isTerminal(m.status) && i === STEP_OF[m.status],
-        busy: false,
-        live: m.status === "active",
-      })),
-      ...tail,
-    ];
-  };
-
   const sourceTab = (k: "upload" | "record" | "transcript") => (
     <button
       key={k}
@@ -523,7 +396,7 @@ export default function MeetingsPage() {
                       onClick={() => setLanguage(l)}
                       className={`min-h-10 cursor-pointer rounded-lg border-0 px-3 text-sm font-semibold ${language === l ? "bg-surface text-brand shadow-sm" : "bg-transparent text-muted hover:text-ink"}`}
                     >
-                      {t(`meetings.lang.${l}` as MessageKey)}
+                      {t(LANG_KEY[l])}
                     </button>
                   ))}
                 </div>
@@ -563,12 +436,12 @@ export default function MeetingsPage() {
                         onClick={() => setSelectedId(m.id)}
                         className={`flex min-h-[68px] w-full cursor-pointer flex-col gap-1 rounded-[14px] bg-surface px-3.5 py-3 text-left text-ink ${isSel ? "border-2 border-brand" : "border border-line hover:border-line-strong"}`}
                       >
-                        <span className="min-w-0 truncate font-bold">{titleOf(m)}</span>
+                        <span className="min-w-0 truncate font-bold">{titleOf(t, m)}</span>
                         <span className="flex items-center justify-between gap-2">
                           <span className="truncate text-[13px] text-muted">{when(m.createdAt)}</span>
                           <span className={`flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-bold whitespace-nowrap ${badgeOf(m)}`}>
                             {m.status === "active" && <span className="size-2 animate-pulse rounded-full bg-live" aria-hidden />}
-                            {statusText(m)}
+                            {statusText(t, m)}
                           </span>
                         </span>
                       </button>
@@ -579,12 +452,12 @@ export default function MeetingsPage() {
             </section>
 
             {sel && (
-              <section aria-label={titleOf(sel)} className="min-w-0 flex-[999_1_640px] rounded-[16px] border border-line bg-surface p-6 print:border-0 print:p-0">
+              <section aria-label={titleOf(t, sel)} className="min-w-0 flex-[999_1_640px] rounded-[16px] border border-line bg-surface p-6 print:border-0 print:p-0">
                 <div className="flex flex-wrap items-start justify-between gap-3 print:hidden">
                   <div className="min-w-0">
-                    <h2 className="truncate text-[20px] font-bold tracking-tight">{titleOf(sel)}</h2>
+                    <h2 className="truncate text-[20px] font-bold tracking-tight">{titleOf(t, sel)}</h2>
                     <p className="truncate text-[13px] text-muted">
-                      {when(sel.createdAt)} · {sourceOf(sel)} · {t(`meetings.lang.${sel.language}` as MessageKey)}
+                      {when(sel.createdAt)} · {sourceOf(t, sel)} · {t(LANG_KEY[sel.language])}
                     </p>
                   </div>
                   {!isTerminal(sel.status) && sel.status !== "stopping" && (
@@ -599,7 +472,7 @@ export default function MeetingsPage() {
                   )}
                 </div>
 
-                <ol aria-label={statusText(sel)} className="m-0 mt-5 flex flex-wrap gap-2 p-0 print:hidden">
+                <ol aria-label={statusText(t, sel)} className="m-0 mt-5 flex flex-wrap gap-2 p-0 print:hidden">
                   {steps(sel).map(({ step, reached: stepReached, current, busy, live }, i) => {
                     const reached = sel.status === "failed" ? false : stepReached;
                     return (
@@ -623,17 +496,13 @@ export default function MeetingsPage() {
                     sel.status === "awaiting_admission" ? "border border-warn-line bg-warn-bg font-semibold text-warn-ink" : sel.status === "failed" || sel.status === "needs_help" ? "bg-alert-bg text-alert-ink" : "bg-panel text-ink-2"
                   }`}
                 >
-                  {afterwards(sel)
-                    ? uploadHint(sel)
-                    : sel.status === "requested" || sel.status === "joining"
-                      ? t("meetings.hint.joining")
-                      : t(`meetings.hint.${sel.status}` as MessageKey, { name: sel.botName, platform: platformName(sel.platform) })}
+                  {hintOf(t, sel)}
                   {sel.error && (sel.status === "failed" || sel.status === "needs_help") && <span className="mt-1 block text-[13px] opacity-80">{sel.error}</span>}
                 </p>
                 {unreachable && <p className="mt-2 text-[13px] text-alert-ink print:hidden">{t("meetings.unavailable")}</p>}
 
                 {ended && (
-                  <div role="tablist" aria-label={titleOf(sel)} className="mt-5 flex gap-1 border-b border-line print:hidden">
+                  <div role="tablist" aria-label={titleOf(t, sel)} className="mt-5 flex gap-1 border-b border-line print:hidden">
                     {(["protocol", "transcript"] as const).map((k) => (
                       <button
                         key={k}

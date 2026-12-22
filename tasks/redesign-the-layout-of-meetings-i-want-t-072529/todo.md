@@ -27,9 +27,10 @@ Plan: `tasks/redesign-the-layout-of-meetings-i-want-t-072529/plan.md`. Spec: `sp
 
 `page.tsx` then uses the new files.
 **Acceptance criteria:**
-- [ ] `page.tsx` no longer defines these helpers or the poll effect. Its behaviour is unchanged.
-- [ ] `useMeeting(id)` returns `{ detail, missing, unreachable, refresh, setDetail, onMeeting, onDetail }`. It polls exactly as today: every 2.5 s, 2 final checks at 6 s, a 5 s retry when the server is unreachable, and it stops when cancelled.
-- [ ] A 404 sets `missing`.
+- [x] `page.tsx` no longer defines these helpers or the poll effect. Its behaviour is unchanged.
+- [x] `useMeeting(id)` returns `{ detail, missing, unreachable, refresh, setDetail, onMeeting, onDetail }`. It polls exactly as today: every 2.5 s, 2 final checks at 6 s, a 5 s retry when the server is unreachable, and it stops when cancelled.
+- [x] A 404 sets `missing`.
+- Done: typecheck, lint (new files clean) and build pass. Manual browser check not run (no local API/DB in this headless run). A bot meeting in `transcribing` now shows "Writing down who said what." instead of the missing key `meetings.hint.transcribing`.
 **Verification:**
 - [ ] Standard checks.
 - [ ] Manual: on the old `/meetings`, select each of the 3 meetings. Badges, steps and hints are unchanged. "Write again" on one meeting shows Writing… and then the new protocol, without a reload.

@@ -77,7 +77,7 @@ Full task details (acceptance criteria, verification, files) are in `todo.md`, n
 - [x] Task 0: Human approves the mockups and answers Q1–Q4 (no code)
 
 ### Phase 1: Foundation
-- [ ] Task 1: Move the view helpers and the polling hook out of `page.tsx` (no visible change)
+- [x] Task 1: Move the view helpers and the polling hook out of `page.tsx` (no visible change)
 - [ ] Task 2: `/meetings/[id]` for meetings in progress: header, steps, hint, Stop, polling, not-found
 
 ### Checkpoint A: after Tasks 1–2
