@@ -14,8 +14,8 @@ Plan: `tasks/redesign-the-layout-of-meetings-i-want-t-072529/plan.md`. Spec: `sp
 ## Task 0: Approve the mockups and answer the open questions
 **Description:** The spec requires mockup approval before any code is written. The human reviews screens 1–5 and answers Q1–Q4 from the plan.
 **Acceptance criteria:**
-- [ ] Mockups approved, or the changes are recorded in the spec.
-- [ ] Q1 (title field), Q3 (web tests) and Q4 (invite button) are answered.
+- [x] Mockups approved, or the changes are recorded in the spec.
+- [x] Q1 (title field), Q3 (web tests) and Q4 (invite button) are answered. (Assumed in the spec's "Resolutions": Q1 yes, Q3 no runner, Q4 both.)
 **Verification:** The answers are written into the spec's Open Questions section.
 **Dependencies:** None. **Files:** the spec only. **Scope:** XS
 

@@ -1,0 +1,381 @@
+<!doctype html>
+<!--
+  Design mockups for the Meetings redesign (static, no app code).
+  Spec: specs/redesign-the-layout-of-meetings-i-want-t-072529.md
+  Open in a browser: open specs/redesign-the-layout-of-meetings-i-want-t-072529-mockups.html
+  Colours are the app's own theme tokens (apps/web/app/globals.css).
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>Meetings redesign: mockups</title>
+<style>
+  :root {
+    --canvas:#f4f3ee; --panel:#ebeae3; --surface:#fbfbf8; --line:#dcd9cf; --line-strong:#c8c4b7;
+    --ink:#18231d; --ink-2:#34433a; --muted:#5f6b62; --brand:#1f4d3a; --brand-soft:#dfe9e2; --on-brand:#f4f3ee;
+    --chrome:#18231d; --chrome-muted:#b7c2ba; --live:#2a6e4b;
+    --warn-line:#d3aa58; --warn-bg:#faf3e3; --warn-ink:#6b4a12; --ok-bg:#eef6f1;
+    --alert-bg:#f8ece0; --alert-ink:#6e3b12; --danger:#8f2d22; --danger-line:#d9a79e;
+  }
+  * { box-sizing:border-box; }
+  body { margin:0; font:15px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif; color:var(--ink); background:#d9d7cf; }
+  .toc { position:sticky; top:0; z-index:5; background:#111; color:#eee; padding:10px 24px; font-size:13px; display:flex; gap:18px; flex-wrap:wrap; }
+  .toc a { color:#e8c070; text-decoration:none; } .toc b { color:#fff; }
+  .screen { margin:28px auto 8px; max-width:1360px; }
+  .cap { max-width:1360px; margin:0 auto 10px; font-size:14px; color:#333; }
+  .cap h2 { margin:0 0 4px; font-size:18px; color:#111; }
+  .cap ul { margin:4px 0 0; padding-left:18px; }
+  .frame { background:var(--canvas); border:1px solid #aaa; border-radius:10px; overflow:hidden; box-shadow:0 6px 24px rgba(0,0,0,.12); }
+  .hdr { background:var(--chrome); color:var(--chrome-muted); display:flex; align-items:center; gap:22px; padding:0 24px; height:52px; font-size:14px; }
+  .hdr .logo { color:#fff; font-weight:700; } .hdr .on { color:#fff; border-bottom:2px solid #e8c070; padding:15px 0 13px; }
+  .hdr .me { margin-left:auto; }
+  .page { padding:24px 28px 32px; }
+  h1 { margin:0; font-size:26px; letter-spacing:-.01em; }
+  .muted { color:var(--muted); } .small { font-size:13px; } .xs { font-size:12px; }
+  .row { display:flex; gap:12px; align-items:center; flex-wrap:wrap; }
+  .spacer { flex:1; }
+  .btn { min-height:40px; padding:0 14px; border-radius:10px; border:1px solid var(--line-strong); background:var(--surface); font:600 14px system-ui; color:var(--ink); display:inline-flex; align-items:center; gap:6px; cursor:pointer; }
+  .btn.primary { background:var(--brand); color:var(--on-brand); border-color:var(--brand); }
+  .btn.danger { color:var(--danger); border-color:var(--danger-line); }
+  .btn.ghost { border-color:transparent; background:transparent; color:var(--brand); }
+  .card { background:var(--surface); border:1px solid var(--line); border-radius:16px; }
+  .badge { display:inline-flex; align-items:center; gap:6px; border-radius:999px; padding:2px 10px; font-size:12px; font-weight:700; white-space:nowrap; }
+  .b-draft { background:var(--warn-bg); color:var(--warn-ink); } .b-ok { background:var(--brand-soft); color:var(--brand); }
+  .b-live { background:var(--ok-bg); color:var(--brand); } .b-fail { border:1px solid var(--danger-line); color:var(--danger); }
+  .dot { width:8px; height:8px; border-radius:50%; background:var(--live); }
+  .crumb { font-size:13px; color:var(--muted); margin-bottom:6px; } .crumb a { color:var(--brand); text-decoration:none; }
+  .note { background:#fffbe6; border:1px dashed #c9a400; color:#5a4a00; border-radius:8px; padding:4px 8px; font-size:12px; display:inline-block; }
+
+  /* List */
+  table.list { width:100%; border-collapse:collapse; }
+  table.list th { text-align:left; font-size:12px; text-transform:uppercase; letter-spacing:.04em; color:var(--muted); padding:10px 14px; border-bottom:1px solid var(--line); font-weight:700; }
+  table.list td { padding:14px; border-bottom:1px solid var(--line); vertical-align:middle; }
+  table.list tr:last-child td { border-bottom:0; }
+  table.list tr:hover td { background:#f1f0ea; }
+  .t-title { font-weight:700; } .t-sub { font-size:13px; color:var(--muted); }
+  .chip { display:inline-block; border:1px solid var(--line); border-radius:8px; padding:1px 8px; font-size:12px; color:var(--ink-2); background:var(--canvas); }
+  .filters { display:flex; gap:4px; background:var(--panel); padding:3px; border-radius:10px; }
+  .filters span { padding:6px 12px; border-radius:8px; font-size:13px; font-weight:600; color:var(--muted); }
+  .filters .on { background:var(--surface); color:var(--brand); box-shadow:0 1px 2px rgba(0,0,0,.08); }
+  .search { min-height:40px; border:1px solid var(--line-strong); border-radius:10px; background:var(--surface); padding:0 12px; width:260px; color:var(--muted); display:flex; align-items:center; font-size:14px; }
+
+  /* New */
+  .choice { display:grid; grid-template-columns:repeat(4,1fr); gap:12px; }
+  .opt { border:1px solid var(--line); border-radius:14px; background:var(--surface); padding:14px; }
+  .opt.on { border:2px solid var(--brand); background:#f3f7f4; }
+  .opt b { display:block; margin-bottom:2px; }
+  .drop { border:2px dashed var(--line-strong); border-radius:12px; background:var(--canvas); min-height:170px; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:10px; }
+  .field label { display:block; font-size:13px; font-weight:600; color:var(--ink-2); margin-bottom:5px; }
+  .input { min-height:40px; border:1px solid var(--line-strong); border-radius:10px; background:var(--canvas); padding:9px 12px; font-size:14px; }
+  .grid2 { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+
+  /* Detail */
+  .steps { display:flex; gap:8px; }
+  .steps li { list-style:none; flex:1; display:flex; align-items:center; gap:8px; min-height:36px; border-radius:10px; padding:0 12px; font-size:13px; font-weight:600; background:var(--panel); color:var(--muted); }
+  .steps li.done { background:var(--brand-soft); color:var(--brand); } .steps li.cur { background:var(--warn-bg); color:var(--warn-ink); }
+  .steps .n { width:20px; height:20px; border-radius:50%; display:inline-flex; align-items:center; justify-content:center; font-size:11px; background:var(--surface); }
+  .steps li.done .n { background:var(--brand); color:var(--on-brand); }
+  .two { display:grid; grid-template-columns:minmax(0,1fr) 320px; gap:20px; align-items:start; }
+  .doc { background:#fff; border:1px solid var(--line); border-radius:12px; padding:26px 34px; color:#1a1a1a; font-size:14.5px; }
+  .doc h3 { margin:18px 0 4px; font-size:15.5px; text-decoration:underline; }
+  .doc .ctr { text-align:center; }
+  .lbl { font-size:10px; font-weight:700; border-radius:4px; padding:1px 6px; margin-right:6px; letter-spacing:.03em; }
+  .l-dec { background:var(--brand-soft); color:var(--brand); } .l-task { background:#e6eef8; color:#1d3f66; } .l-imp { background:var(--alert-bg); color:var(--alert-ink); }
+  .ts { font-size:12px; color:var(--muted); text-decoration:underline dotted; margin-left:4px; }
+  .doc table { width:100%; border-collapse:collapse; font-size:13.5px; margin-top:6px; }
+  .doc th, .doc td { border:1px solid #9aa; padding:5px 8px; text-align:left; } .doc th { background:#e7efe9; }
+  .side { display:flex; flex-direction:column; gap:12px; }
+  .box { background:var(--surface); border:1px solid var(--line); border-radius:12px; padding:12px 16px; display:flex; flex-direction:column; gap:8px; }
+  .box h4 { margin:0; font-size:14px; } .box.warn { background:var(--warn-bg); border-color:var(--warn-line); }
+  dl.kv { margin:0; display:grid; grid-template-columns:auto 1fr; gap:3px 12px; font-size:13.5px; } dl.kv dt { color:var(--ink-2); } dl.kv dd { margin:0; font-weight:600; }
+  .drawer { position:absolute; top:0; right:0; bottom:0; width:430px; background:var(--surface); border-left:1px solid var(--line); box-shadow:-8px 0 24px rgba(0,0,0,.12); padding:16px 18px; display:flex; flex-direction:column; gap:10px; }
+  .seg { display:grid; grid-template-columns:52px 1fr; gap:8px; font-size:13.5px; padding:6px 8px; border-radius:8px; }
+  .seg.hl { background:var(--warn-bg); }
+  .who { font-weight:700; font-size:12.5px; }
+  .player { background:var(--panel); border-radius:10px; padding:8px 12px; font-size:13px; display:flex; gap:10px; align-items:center; }
+  .bar { flex:1; height:6px; border-radius:3px; background:var(--line-strong); position:relative; } .bar i { position:absolute; left:0; top:0; bottom:0; width:38%; background:var(--brand); border-radius:3px; }
+
+  /* Edit */
+  .savebar { position:sticky; top:0; background:var(--surface); border-bottom:1px solid var(--line); padding:10px 28px; display:flex; align-items:center; gap:10px; }
+  .outline { font-size:13.5px; display:flex; flex-direction:column; gap:2px; }
+  .outline a { padding:6px 10px; border-radius:8px; color:var(--ink-2); text-decoration:none; } .outline a.on { background:var(--brand-soft); color:var(--brand); font-weight:700; }
+  .three { display:grid; grid-template-columns:210px minmax(0,1fr) 360px; gap:20px; align-items:start; }
+  .pt { background:var(--surface); border:1px solid var(--line); border-radius:14px; padding:14px 16px; display:flex; flex-direction:column; gap:10px; }
+  .pt.on { border:2px solid var(--brand); }
+  .item { display:grid; grid-template-columns:120px 1fr auto auto; gap:8px; align-items:start; }
+  .sel { min-height:36px; border:1px solid var(--line-strong); border-radius:8px; background:var(--canvas); padding:7px 8px; font-size:12.5px; font-weight:700; }
+  .x { color:var(--danger); font-weight:700; padding:8px; }
+  .handle { color:var(--muted); padding:8px 2px; cursor:grab; }
+</style>
+</head>
+<body>
+<nav class="toc"><b>Meetings redesign: mockups</b>
+  <a href="#s1">1 · All meetings</a><a href="#s2">2 · New meeting</a><a href="#s3">3 · Meeting (protocol)</a><a href="#s3b">3b · Transcript drawer</a><a href="#s4">4 · Edit protocol</a><a href="#s5">5 · Live meeting</a>
+</nav>
+
+<!-- ============================== 1. LIST ============================== -->
+<div class="cap" id="s1" style="padding-top:24px">
+  <h2>1 · All meetings: <code>/meetings</code></h2>
+  <ul>
+    <li>Only the list. Creating a meeting moves to its own page (2). The upload, record and transcript forms and the invite form no longer sit above the list.</li>
+    <li>One row per meeting; clicking anywhere on the row opens it. The status badge is the same as today (Approved / Draft / Writing… / Live / Failed).</li>
+    <li>The title is the meeting type from its details ("Оперативка"), falling back to the file name or the platform. <span class="note">needs a small API addition, see Open Questions</span></li>
+  </ul>
+</div>
+<div class="screen"><div class="frame">
+  <div class="hdr"><span class="logo">AI Platform</span><span>Assistant</span><span>Sources</span><span class="on">Meetings</span><span>Reports</span><span class="me">G. A. ▾</span></div>
+  <div class="page">
+    <div class="row" style="margin-bottom:18px">
+      <div><h1>Meetings</h1><div class="muted" style="margin-top:2px">Recordings and transcripts, and the protocols written from them.</div></div>
+      <span class="spacer"></span>
+      <button class="btn">Invite the notetaker</button>
+      <button class="btn primary">＋ New meeting</button>
+    </div>
+    <div class="row" style="margin-bottom:12px">
+      <div class="filters"><span class="on">All · 3</span><span>Needs attention · 1</span><span>Approved · 1</span></div>
+      <span class="spacer"></span>
+      <div class="search">🔍&nbsp; Search meetings</div>
+    </div>
+    <div class="card" style="overflow:hidden">
+      <table class="list">
+        <thead><tr><th style="width:38%">Meeting</th><th>Date</th><th>Source</th><th>Length</th><th>Protocol</th><th style="width:40px"></th></tr></thead>
+        <tbody>
+          <tr>
+            <td><div class="t-title">Оперативка: търговски отдел</div><div class="t-sub">operativka-2026-12-18.m4a</div></td>
+            <td>18.12.2026<div class="t-sub">10:00</div></td>
+            <td><span class="chip">Uploaded recording</span> <span class="chip">BG</span></td>
+            <td>52 min</td>
+            <td><span class="badge b-draft">Draft · 2 questions</span></td>
+            <td class="muted">›</td>
+          </tr>
+          <tr>
+            <td><div class="t-title">Седмична среща: производство</div><div class="t-sub">teams.microsoft.com/l/meetup-join/…</div></td>
+            <td>15.12.2026<div class="t-sub">14:30</div></td>
+            <td><span class="chip">Teams · notetaker</span> <span class="chip">BG</span></td>
+            <td>1:04 h</td>
+            <td><span class="badge b-ok">✓ Approved</span></td>
+            <td class="muted">›</td>
+          </tr>
+          <tr>
+            <td><div class="t-title">Board review (Q4)</div><div class="t-sub">Pasted transcript, 11.12.2026</div></td>
+            <td>11.12.2026<div class="t-sub">09:00</div></td>
+            <td><span class="chip">Transcript</span> <span class="chip">EN</span></td>
+            <td class="muted">—</td>
+            <td><span class="badge b-live"><span class="dot"></span>Writing…</span></td>
+            <td class="muted">›</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="small muted" style="margin-top:10px">Narrow screens: the table turns into stacked cards (title, date, badge).</p>
+  </div>
+</div></div>
+
+<!-- ============================== 2. NEW ============================== -->
+<div class="cap" id="s2">
+  <h2>2 · New meeting: <code>/meetings/new</code></h2>
+  <ul>
+    <li>One page, two steps from top to bottom: <b>where the meeting comes from</b> (four choice cards instead of tabs; "Invite the notetaker" becomes one of them), then <b>details</b>.</li>
+    <li>After submitting, you land on the new meeting's page (3) and follow its progress there.</li>
+    <li>Choices the server has turned off (uploads, the bot) are hidden, as today.</li>
+  </ul>
+</div>
+<div class="screen"><div class="frame">
+  <div class="hdr"><span class="logo">AI Platform</span><span>Assistant</span><span>Sources</span><span class="on">Meetings</span><span>Reports</span><span class="me">G. A. ▾</span></div>
+  <div class="page" style="max-width:980px">
+    <div class="crumb"><a href="#s1">Meetings</a> / New meeting</div>
+    <h1 style="margin-bottom:18px">New meeting</h1>
+    <div class="card" style="padding:20px;margin-bottom:16px">
+      <div style="font-weight:700;margin-bottom:10px">1. Where does the meeting come from?</div>
+      <div class="choice">
+        <div class="opt on"><b>⬆ Upload a recording</b><span class="small muted">Audio or video file, up to 1 GB</span></div>
+        <div class="opt"><b>● Record here</b><span class="small muted">Use this device's microphone</span></div>
+        <div class="opt"><b>¶ Add a transcript</b><span class="small muted">Teams, Zoom or Meet export, or pasted text</span></div>
+        <div class="opt"><b>⇢ Invite the notetaker</b><span class="small muted">It joins a live Zoom, Teams or Meet call</span></div>
+      </div>
+      <div class="drop" style="margin-top:14px">
+        <span style="color:var(--ink-2)">Drop a recording here</span>
+        <button class="btn primary">Choose a file</button>
+      </div>
+      <p class="small muted" style="margin:8px 0 0">The recording is deleted once it has been transcribed.</p>
+    </div>
+    <div class="card" style="padding:20px;margin-bottom:16px">
+      <div style="font-weight:700;margin-bottom:10px">2. Details <span class="small muted" style="font-weight:400">(optional; the protocol is written with them)</span></div>
+      <div class="grid2">
+        <div class="field"><label>Meeting type</label><div class="input">Оперативка: търговски отдел</div></div>
+        <div class="grid2"><div class="field"><label>Date</label><div class="input">18.12.2026</div></div><div class="field"><label>Time</label><div class="input">10:00</div></div></div>
+        <div class="field"><label>Participants</label><div class="input">Иван Петров, Мария Георгиева, …</div></div>
+        <div class="grid2"><div class="field"><label>Minutes taken by</label><div class="input">Ана Иванова</div></div><div class="field"><label>Approved by</label><div class="input">Г. Димитров</div></div></div>
+      </div>
+    </div>
+    <div class="row"><button class="btn primary" style="min-height:44px;padding:0 20px">Upload and transcribe</button><button class="btn ghost">Cancel</button><span class="small muted">Choose a file first.</span></div>
+  </div>
+</div></div>
+
+<!-- ============================== 3. DETAIL ============================== -->
+<div class="cap" id="s3">
+  <h2>3 · A meeting: <code>/meetings/[id]</code>, showing the protocol (read only)</h2>
+  <ul>
+    <li><b>No tabs.</b> The protocol document is the page. Status, open questions, approval, details and downloads stay in a side column, as today.</li>
+    <li><b>Edit protocol</b> opens the dedicated editor (4). The document is never turned into a form here. Ticking a task done and answering questions still work in place.</li>
+    <li>The transcript is one click away: <b>Transcript</b> in the header, or any time stamp in the protocol, opens a side drawer (3b) at that moment.</li>
+    <li>The progress steps shrink to one line under the title once the meeting is done.</li>
+  </ul>
+</div>
+<div class="screen"><div class="frame">
+  <div class="hdr"><span class="logo">AI Platform</span><span>Assistant</span><span>Sources</span><span class="on">Meetings</span><span>Reports</span><span class="me">G. A. ▾</span></div>
+  <div class="page">
+    <div class="crumb"><a href="#s1">Meetings</a> / Оперативка: търговски отдел</div>
+    <div class="row" style="margin-bottom:14px">
+      <div><h1 style="font-size:24px">Оперативка: търговски отдел</h1>
+        <div class="small muted">18.12.2026, 10:00 · Uploaded recording · Bulgarian · 52 min &nbsp; <span class="badge b-draft">Draft · 2 questions</span></div></div>
+      <span class="spacer"></span>
+      <button class="btn">¶ Transcript</button>
+      <button class="btn primary">✎ Edit protocol</button>
+      <button class="btn">⋯</button>
+    </div>
+    <div class="two">
+      <div class="doc">
+        <div class="ctr"><b style="font-size:21px;letter-spacing:.04em">ПРОТОКОЛ</b><div>от</div><div>Оперативка: търговски отдел,</div><div>18.12.2026, 10:00</div></div>
+        <p><b>В настоящата среща взеха участие:</b><br>Иван Петров, Мария Георгиева, Стефан Колев ; Протоколчик: Ана Иванова</p>
+        <h3>1. Продажби за декември</h3>
+        <p style="margin:0 0 6px">Обсъдени бяха резултатите от продажбите до 15.12 и прогнозата до края на годината.</p>
+        <div><span class="lbl l-dec">РЕШЕНИЕ</span><b>Решение:</b> Целта за Q1 остава 1,2 млн. лв.<span class="ts">12:40</span></div>
+        <div><span class="lbl l-task">ЗАДАЧА</span><b><u>Задача:</u></b> Мария да изпрати обновената прогноза до 20.12.<span class="ts">14:05</span></div>
+        <h3>2. Доставки и складови наличности</h3>
+        <div><span class="lbl l-imp">ВАЖНО</span><b>!!! Важно:</b> Забавяне на доставката от Германия с 2 седмици.<span class="ts">23:18</span></div>
+        <h3>3. Отчитане изпълнението на задачите</h3>
+        <table><tr><th>№</th><th>ЗАДАЧИ</th><th>Отговорник</th><th>Срок за изпълнение</th></tr>
+          <tr><td>☐ 1</td><td>Обновена прогноза за Q1</td><td>Мария Георгиева</td><td>20.12.2026</td></tr>
+          <tr><td>☑ 2</td><td style="text-decoration:line-through;color:#777">Нов ценоразпис за дилъри</td><td>Стефан Колев</td><td>—</td></tr></table>
+        <div style="display:flex;justify-content:space-between;margin-top:28px;font-weight:700"><span>Изготвил: Ана Иванова</span><span>Утвърдил: ……………………</span></div>
+      </div>
+      <div class="side">
+        <div class="box warn"><h4>Questions from the model · 2 open</h4>
+          <span class="xs" style="font-weight:700;color:var(--ink-2)">Point 1</span>
+          <span class="small">"1,2 млн." or "2,1 млн."? The recording is unclear.</span>
+          <div class="row"><button class="btn" style="min-height:32px">Resolved</button><button class="btn" style="min-height:32px">Dismiss</button></div>
+        </div>
+        <div class="box"><h4>Approval</h4>
+          <dl class="kv"><dt>Prepared by</dt><dd>Ана Иванова</dd><dt>Approved by</dt><dd style="color:var(--warn-ink)">Waiting for signature</dd></dl>
+          <span class="small muted">Answer the open questions first.</span></div>
+        <div class="box"><h4>Details <a class="small" style="float:right;color:var(--brand)">Edit</a></h4>
+          <dl class="kv"><dt>Type</dt><dd>Оперативка</dd><dt>Date</dt><dd>18.12.2026, 10:00</dd><dt>People</dt><dd>3 participants</dd></dl></div>
+        <div class="box"><h4>Download</h4><div class="row"><button class="btn">Word</button><button class="btn">PDF</button></div></div>
+        <label class="small"><input type="checkbox" checked> Show labels and origin (screen only)</label>
+        <span class="xs muted">⋯ menu: Write again · Transcribe again · Delete meeting</span>
+      </div>
+    </div>
+  </div>
+</div></div>
+
+<!-- ============================== 3b. DRAWER ============================== -->
+<div class="cap" id="s3b">
+  <h2>3b · Transcript drawer (on the meeting page)</h2>
+  <ul>
+    <li>Opens from the right over the side column. The protocol stays readable on the left. Clicking time stamp <b>23:18</b> opened it there and started playback.</li>
+    <li>Contains what the Transcript tab has today: player, voices and their names, lines, Transcribe again. Esc or ✕ closes it. The URL gains <code>?t=1398</code> so the moment can be linked to.</li>
+  </ul>
+</div>
+<div class="screen"><div class="frame" style="position:relative">
+  <div class="hdr"><span class="logo">AI Platform</span><span>Assistant</span><span>Sources</span><span class="on">Meetings</span><span>Reports</span><span class="me">G. A. ▾</span></div>
+  <div class="page" style="min-height:470px;opacity:.55">
+    <div class="crumb">Meetings / Оперативка: търговски отдел</div>
+    <h1 style="font-size:24px">Оперативка: търговски отдел</h1>
+    <div class="doc" style="margin-top:14px;max-width:760px">
+      <h3>2. Доставки и складови наличности</h3>
+      <div><span class="lbl l-imp">ВАЖНО</span><b>!!! Важно:</b> Забавяне на доставката от Германия с 2 седмици.<span class="ts" style="background:var(--warn-bg)">23:18</span></div>
+    </div>
+  </div>
+  <div class="drawer" style="top:52px">
+    <div class="row"><b>Transcript</b><span class="spacer"></span><span class="small muted">52 min · 3 voices</span><button class="btn" style="min-height:32px">✕</button></div>
+    <div class="player">▶ <span>23:18</span><div class="bar"><i></i></div><span>52:04</span></div>
+    <div class="row xs"><span class="chip">Говорител 1 → Иван Петров</span><span class="chip">Говорител 2 → Мария Георгиева</span><span class="chip">Говорител 3 · name…</span></div>
+    <div style="overflow:auto;display:flex;flex-direction:column;gap:2px">
+      <div class="seg"><span class="xs muted">22:51</span><div><div class="who" style="color:#1d3f66">Иван Петров</div>Какво става с поръчката от Германия?</div></div>
+      <div class="seg hl"><span class="xs muted">23:18</span><div><div class="who" style="color:#5b2a73">Стефан Колев</div>Ще закъснее с около две седмици, доставчикът потвърди днес сутринта.</div></div>
+      <div class="seg"><span class="xs muted">23:40</span><div><div class="who" style="color:#1d3f66">Иван Петров</div>Добре, трябва да уведомим клиентите.</div></div>
+    </div>
+    <div class="row" style="margin-top:auto"><button class="btn">Transcribe again</button></div>
+  </div>
+</div></div>
+
+<!-- ============================== 4. EDIT ============================== -->
+<div class="cap" id="s4">
+  <h2>4 · Edit protocol: <code>/meetings/[id]/protocol</code> (dedicated view)</h2>
+  <ul>
+    <li>A full-width editor with three columns: an <b>outline</b> of the points to jump between and reorder; the <b>structured form</b> (header, participants, each point as a card with typed items, the task table); and the <b>transcript</b> for checking what was said. Clicking an item's time stamp scrolls the transcript there.</li>
+    <li>A sticky bar holds <b>Save</b> / <b>Cancel</b>, with "Unsaved changes" shown. Leaving with unsaved changes asks first, both in the app and on browser close.</li>
+    <li>Save returns to the meeting page (3) with "Saved". Only drafts can be edited; for an approved protocol the route sends you back with "Unlock to edit".</li>
+  </ul>
+</div>
+<div class="screen"><div class="frame">
+  <div class="hdr"><span class="logo">AI Platform</span><span>Assistant</span><span>Sources</span><span class="on">Meetings</span><span>Reports</span><span class="me">G. A. ▾</span></div>
+  <div class="savebar">
+    <div><div class="crumb" style="margin:0"><a href="#s1">Meetings</a> / <a href="#s3">Оперативка: търговски отдел</a> / Edit protocol</div><b>Editing the protocol</b> <span class="badge b-draft" style="margin-left:6px">Unsaved changes</span></div>
+    <span class="spacer"></span>
+    <button class="btn ghost">Cancel</button><button class="btn primary">Save protocol</button>
+  </div>
+  <div class="page">
+    <div class="three">
+      <div class="side" style="position:sticky;top:70px">
+        <div class="outline">
+          <span class="xs muted" style="font-weight:700;text-transform:uppercase;padding:0 10px 4px">Outline</span>
+          <a>Header and participants</a>
+          <a class="on">⋮⋮ 1. Продажби за декември</a>
+          <a>⋮⋮ 2. Доставки и наличности</a>
+          <a>Tasks · 2</a>
+          <a style="color:var(--brand)">＋ Add point</a>
+        </div>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:14px">
+        <div class="pt"><b class="small muted">HEADER</b>
+          <div class="grid2"><div class="field"><label>Meeting type</label><div class="input">Оперативка: търговски отдел</div></div><div class="grid2"><div class="field"><label>Date</label><div class="input">18.12.2026</div></div><div class="field"><label>Time</label><div class="input">10:00</div></div></div></div>
+          <div class="field"><label>Participants</label><div class="input">Иван Петров, Мария Георгиева, Стефан Колев</div></div>
+        </div>
+        <div class="pt on">
+          <div class="row"><b>1.</b><div class="input" style="flex:1;font-weight:700">Продажби за декември</div><span class="handle">↑↓</span><span class="x">✕</span></div>
+          <div class="field"><label>Summary</label><div class="input" style="min-height:62px">Обсъдени бяха резултатите от продажбите до 15.12 и прогнозата до края на годината.</div></div>
+          <div class="item"><div class="sel" style="color:var(--brand)">РЕШЕНИЕ ▾</div><div class="input">Целта за Q1 остава 1,2 млн. лв.</div><span class="ts" style="padding-top:9px">12:40</span><span class="x">✕</span></div>
+          <div class="item"><div class="sel" style="color:#1d3f66">ЗАДАЧА ▾</div><div class="input">Мария да изпрати обновената прогноза до 20.12.</div><span class="ts" style="padding-top:9px">14:05</span><span class="x">✕</span></div>
+          <div><button class="btn" style="min-height:34px">＋ Add item</button></div>
+        </div>
+        <div class="pt"><b class="small muted">TASKS</b>
+          <div class="item" style="grid-template-columns:1fr 170px 120px auto"><div class="input">Обновена прогноза за Q1</div><div class="input">Мария Георгиева</div><div class="input">20.12.2026</div><span class="x">✕</span></div>
+          <div class="item" style="grid-template-columns:1fr 170px 120px auto"><div class="input">Нов ценоразпис за дилъри</div><div class="input">Стефан Колев</div><div class="input muted">deadline</div><span class="x">✕</span></div>
+          <div><button class="btn" style="min-height:34px">＋ Add task</button></div>
+        </div>
+      </div>
+      <div class="box" style="position:sticky;top:70px;padding:12px">
+        <div class="row"><h4 style="margin:0">Transcript</h4><span class="spacer"></span><span class="xs muted">for reference</span></div>
+        <div class="player">▶ <span>12:40</span><div class="bar"><i style="width:24%"></i></div></div>
+        <div class="seg hl"><span class="xs muted">12:40</span><div><div class="who" style="color:#1d3f66">Иван Петров</div>Целта за първото тримесечие остава един и двеста.</div></div>
+        <div class="seg"><span class="xs muted">13:02</span><div><div class="who" style="color:#5b2a73">Мария Георгиева</div>Един и двеста хиляди или милиона?</div></div>
+        <div class="seg"><span class="xs muted">13:05</span><div><div class="who" style="color:#1d3f66">Иван Петров</div>Милиона, разбира се.</div></div>
+      </div>
+    </div>
+  </div>
+</div></div>
+
+<!-- ============================== 5. LIVE ============================== -->
+<div class="cap" id="s5">
+  <h2>5 · A meeting still in progress: the same page, <code>/meetings/[id]</code></h2>
+  <ul>
+    <li>Before a protocol exists the main column shows the progress steps, the status hint and the live transcript. When the protocol is ready the page switches to layout 3 by itself.</li>
+  </ul>
+</div>
+<div class="screen" style="margin-bottom:60px"><div class="frame">
+  <div class="hdr"><span class="logo">AI Platform</span><span>Assistant</span><span>Sources</span><span class="on">Meetings</span><span>Reports</span><span class="me">G. A. ▾</span></div>
+  <div class="page">
+    <div class="crumb"><a href="#s1">Meetings</a> / Teams</div>
+    <div class="row" style="margin-bottom:14px"><div><h1 style="font-size:24px">Teams</h1><div class="small muted">22.12.2026, 09:02 · teams.microsoft.com/l/meetup-join/… · Bulgarian &nbsp;<span class="badge b-live"><span class="dot"></span>Recording</span></div></div><span class="spacer"></span><button class="btn danger">Stop the notetaker</button></div>
+    <ol class="steps" style="padding:0;margin:0 0 12px"><li class="done"><span class="n">✓</span>Invited</li><li class="done"><span class="n">✓</span>Admitted</li><li class="cur"><span class="n">3</span>Recording <span class="dot" style="margin-left:auto"></span></li><li><span class="n">4</span>Protocol</li><li><span class="n">5</span>Approved</li></ol>
+    <p style="background:var(--panel);border-radius:12px;padding:10px 14px;font-size:14px;margin:0 0 14px">The notetaker is in the call and writing down who says what.</p>
+    <div class="card" style="padding:12px 16px">
+      <div class="seg"><span class="xs muted">04:12</span><div><div class="who" style="color:#1d3f66">Говорител 1</div>Да започваме с първа точка…</div></div>
+      <div class="seg"><span class="xs muted">04:31</span><div><div class="who" style="color:#5b2a73">Говорител 2</div>Продажбите за седмицата са над плана. <i class="muted">…</i></div></div>
+    </div>
+  </div>
+</div></div>
+</body>
+</html>

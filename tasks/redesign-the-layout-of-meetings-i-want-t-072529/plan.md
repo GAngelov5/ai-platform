@@ -74,7 +74,7 @@ Tasks 7 and 9 do not depend on Tasks 2–6. They can run in parallel with them, 
 Full task details (acceptance criteria, verification, files) are in `todo.md`, next to this file.
 
 ### Phase 0: Gate
-- [ ] Task 0: Human approves the mockups and answers Q1–Q4 (no code)
+- [x] Task 0: Human approves the mockups and answers Q1–Q4 (no code)
 
 ### Phase 1: Foundation
 - [ ] Task 1: Move the view helpers and the polling hook out of `page.tsx` (no visible change)

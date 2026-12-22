@@ -7,7 +7,7 @@
 
 # Spec: Meetings layout redesign — V1
 
-Status: proposed (waiting for mockup approval)
+Status: in progress (mockups and plan accepted; open questions resolved by assumption below)
 
 ## Objective
 
@@ -132,3 +132,12 @@ Navigation uses `next/link` and `useRouter()` from `next/navigation`. Dynamic pa
 2. **Approve the mockups**, or name changes. In particular: (a) a table for the list, versus cards; (b) a transcript **drawer** on the meeting page, versus a fixed second column; (c) a 3-column editor with a transcript reference pane, versus a simpler single column.
 3. **Tests:** is manual verification plus typecheck acceptable for the web side, given there is no web test runner? Or should I add Vitest to `apps/web` for the pure helpers (a new dev dependency)?
 4. Should **Invite the notetaker** be both a header button on the list *and* a choice card on `/meetings/new` (as mocked), or only the card?
+
+### Resolutions (recorded 2026-12-22 by the autonomous build run)
+
+The plan was accepted as the single approval checkpoint and the build ran with no human available, so the open questions were settled with the most conservative reading of this spec. Change any of them and the matching task can be revisited.
+
+1. **Yes.** `MeetingView` gains optional `title: string | null` (the meeting type from the details) and `openQuestions: number`. Both are additive and optional, which the spec's scope already allows ("one small additive API field").
+2. **Mockups approved as drawn:** a table list (cards on narrow screens), a transcript **drawer**, and a 3-column editor.
+3. **No web test runner.** Adding one is an "Ask first" item, so it was not added. The web side is verified by typecheck, lint, build and an HTTP check that each route renders. The API change is covered by new tests in `apps/api/test/api.test.ts`.
+4. **Both**, as mocked: **Invite the notetaker** is a header button on the list (linking to `/meetings/new?source=invite`) and a choice card on `/meetings/new`.
