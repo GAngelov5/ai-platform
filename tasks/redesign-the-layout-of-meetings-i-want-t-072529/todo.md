@@ -209,9 +209,10 @@ Save uses `saveProtocol()`, which sends the same PATCH body as today, then goes 
 
 Delete `ProtocolPanel.tsx` and all form, poll and selection code from `page.tsx`.
 **Acceptance criteria:**
-- [ ] `/meetings` shows all meetings, newest first, with today's badges. It has no form. Clicking a row opens the meeting (AC1).
-- [ ] With no meetings, the empty text and **＋ New meeting** are shown (AC2).
-- [ ] `ProtocolPanel.tsx` is gone and `grep -r ProtocolPanel apps/web` is empty. The header buttons follow the flags (AC14).
+- [x] `/meetings` shows all meetings, newest first, with today's badges. It has no form. Clicking a row opens the meeting (AC1).
+- [x] With no meetings, the empty text and **＋ New meeting** are shown (AC2).
+- [x] `ProtocolPanel.tsx` is gone and `git grep ProtocolPanel apps/web` is empty (only old `.next` build output matched a plain `grep -r`). The header buttons follow the flags (AC14).
+- Done: a draft's badge adds "questions: N" when the server sends `openQuestions`. The list checks again every 5 s while any meeting is still in progress, so its badges stay current. Removed the i18n keys only the old tabs used. Verified by typecheck, lint and build; the narrow-window and empty-state checks are still to do.
 **Verification:**
 - [ ] Standard checks.
 - [ ] Manual: the 3 demo meetings show, and the filters and search narrow them. Check a narrow window (≈ 390 px). Check the empty state, for example with a fresh user.

@@ -129,6 +129,40 @@ export const statusText = (t: Translate, m: MeetingView) => {
   return t(STATUS_KEY[m.status]);
 };
 
+/** The badge's words; a draft says how many questions wait for an answer, when the server tells. */
+export const badgeText = (t: Translate, m: MeetingView) => {
+  const text = statusText(t, m);
+  const open = m.openQuestions ?? 0;
+  return m.status === "completed" && m.protocolStatus === "ready" && !m.approvedAt && open > 0 ? `${text} · ${t("meetings.badge.questions", { n: open })}` : text;
+};
+
+/** The list's filters. */
+export const LIST_FILTERS = ["all", "attention", "approved"] as const;
+export type ListFilter = (typeof LIST_FILTERS)[number];
+
+/** Something a person has to do or look at: the bot is stuck or waiting, it failed, or a draft has open questions. */
+export const needsAttention = (m: MeetingView) =>
+  m.status === "failed" ||
+  m.status === "needs_help" ||
+  m.status === "awaiting_admission" ||
+  (m.status === "completed" && m.protocolStatus === "failed") ||
+  (m.status === "completed" && m.protocolStatus === "ready" && !m.approvedAt && (m.openQuestions ?? 0) > 0);
+
+export const matchesFilter = (m: MeetingView, filter: ListFilter) => (filter === "all" ? true : filter === "approved" ? m.approvedAt !== null : needsAttention(m));
+
+/** Every word of the query appears somewhere in what the row shows (case-insensitive). */
+export const matchesSearch = (texts: string[], query: string) => {
+  const hay = texts.join(" ").toLocaleLowerCase();
+  return query
+    .toLocaleLowerCase()
+    .split(/\s+/)
+    .filter(Boolean)
+    .every((word) => hay.includes(word));
+};
+
+/** Still changing: the list checks again while any meeting is. */
+export const inProgress = (m: MeetingView) => !isTerminal(m.status) || m.protocolStatus === "pending";
+
 export const platformName = (t: Translate, p: MeetingView["platform"]) => t(PLATFORM_KEY[p]);
 
 /** A meeting's title: its type from the details, else the recording's file name, or the meeting app. */

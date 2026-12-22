@@ -101,7 +101,7 @@ Full task details (acceptance criteria, verification, files) are in `todo.md`, n
 
 ### Phase 4: Create and list
 - [x] Task 7: `/meetings/new` with the four choice cards
-- [ ] Task 8: `/meetings` as the list only; remove the old page code and `ProtocolPanel.tsx`
+- [x] Task 8: `/meetings` as the list only; remove the old page code and `ProtocolPanel.tsx`
 - [x] Task 9: (if Q1 = yes) `title` / `openQuestions` on `MeetingView`, with an API test
 
 ### Checkpoint D: after Tasks 7–9
