@@ -189,7 +189,7 @@ function MeetingBody({ detail, follow, logo }: { detail: MeetingDetail; follow: 
             </button>
           )}
           {protocol && !locked && (
-            <Link href={`/meetings/${meeting.id}/protocol`} className={`${primaryClass} inline-flex items-center no-underline`}>
+            <Link href={`/meetings/${meeting.id}/protocol`} className={`${primaryClass} inline-flex items-center !text-on-brand no-underline`}>
               {t("meetings.protocol.editProtocol")}
             </Link>
           )}

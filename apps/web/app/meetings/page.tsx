@@ -67,7 +67,7 @@ export default function MeetingsPage() {
     </span>
   );
   const newButton = config?.meetingsEnabled && (
-    <Link href="/meetings/new" className={`${primaryClass} inline-flex items-center no-underline`}>
+    <Link href="/meetings/new" className={`${primaryClass} inline-flex items-center !text-on-brand no-underline`}>
       {t("meetings.newButton")}
     </Link>
   );
