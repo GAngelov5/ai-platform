@@ -55,6 +55,14 @@ action lands (`recordVisit` → Airtable for Rapid).
    ID; see decision 8). Properties are validated against the pack schema on
    write. Hot keys get expression indexes. A table per type would make every
    new pack a migration, which breaks "packs are data".
+   jsonb is the default, not a promise: queries compile from the ontology
+   query layer to SQL, so a type can move to typed storage without changing
+   any caller. The escape hatches are hot columns (a property promoted to a
+   generated column), typed projections for reporting (materialized views or
+   tables fed from events, exported to a columnar store if needed) and
+   `CREATE STATISTICS` on expressions that are filtered together. The query
+   layer refuses a filter on a non-indexed property of a large type. O2a
+   measures whether the default holds before anything builds on it.
 3. **Permissions are enforced in the service, as in the knowledge service.**
    Object-level ACL groups come from the source (Airtable base groups, as in
    ADR 0017). Field-level policy is declared on the property, for example
@@ -160,9 +168,9 @@ action lands (`recordVisit` → Airtable for Rapid).
   person can try.
 
 ```
-O0 ─► O1 ─► O2 ─┬─► O3 ─┬─► O5 ─► O6 ─► O8 ─► O10
-                │       │            └─► O9
-                └─► O4 ─┘        O7 (after O3, O6)
+O0 ─► O1 ─► O2 ─► O2a ─┬─► O3 ─┬─► O5 ─► O6 ─► O8 ─► O10
+                       │       │            └─► O9
+                       └─► O4 ─┘        O7 (after O3, O6)
 ```
 
 ---
@@ -205,7 +213,8 @@ O0 ─► O1 ─► O2 ─┬─► O3 ─┬─► O5 ─► O6 ─► O8 ─�
     check (the five "Златно зърно" companies).
 - **Accept:** unit tests for composition, conflicts, EIK checksum and name
   normalization. No database, no runtime wiring.
-- **Spec gate questions to settle:** jsonb storage (decision 2); whether
+- **Spec gate questions to settle:** jsonb storage (decision 2; O2a checks
+  it with numbers); whether
   packs live in this package or in `packs/*` workspaces.
 - **Size:** medium · $4.
 
@@ -230,6 +239,47 @@ O0 ─► O1 ─► O2 ─┬─► O3 ─┬─► O5 ─► O6 ─► O8 ─�
   re-upsert that doesn't bump the version.
 - **Size:** medium · $5.
 
+### O2a · Storage performance gate · **Opus**
+- **Depends on:** O2. O4 and everything that writes real data waits for a
+  GO here; O3 does not (it needs O1 only).
+- **Why:** jsonb is fast where an expression index exists and slow where it
+  doesn't: unindexed filters scan and detoast every document, the planner
+  has no statistics for unindexed expressions and misjudges joins, sums cast
+  `doc->>'amount'` on every row, and an update rewrites the whole document.
+  The playground has about 9,000 objects per customer, which proves nothing.
+- **Scope:**
+  - `scripts/ontology-bench/`: a synthetic data generator on the core and
+    field-sales packs (types, link fan-out and document sizes like the
+    Rapid look-alike), deterministic by seed.
+  - Scale: 100 customers, sizes skewed (one with 5M objects and 20M links,
+    ten with 500k, the rest 10k–50k), all in one database with the O2
+    partitioning, RLS and the non-superuser app role.
+  - A fixed query set run through `PolicyEnforcingOntologyService`, not raw
+    SQL: lookup by business key and by crosswalk key; filter on 1–3 indexed
+    properties with sort and limit; link traversal of depth 1–3; an
+    aggregation over a year of a large type; a search by name; and the
+    sync's bulk upsert (100k changed objects).
+  - Concurrency: 50 parallel readers across customers while one large
+    customer syncs.
+  - For each query: p50/p95/p99, rows read, and `EXPLAIN (ANALYZE,
+    BUFFERS)` saved, with estimated against actual rows.
+- **Targets (proposed; confirm at the spec gate):** p95 under 50 ms for
+  lookups and indexed filters, under 300 ms for depth-3 traversal and under
+  2 s for the aggregation on the largest customer; no plan with an estimate
+  off by more than 100×; bulk upsert of 100k objects under 5 min; the large
+  customer's sync moves the other customers' p95 by less than 20%.
+- **If a target fails:** fix it in this step with the decision 2 escape
+  hatches (hot columns, statistics, a typed projection for the aggregation)
+  and run again. If those are not enough, stop and bring the numbers to the
+  O1 owner: a table per type for the failing types is the fallback.
+- **Accept:** `docs/eval/<date>-ontology-storage-bench.{md,json}` with the
+  numbers, the plans of the slowest queries and a GO/NO-GO against the
+  targets. The bench can be re-run (`pnpm bench:ontology`) and is re-run
+  before B3 (SAP adds the largest tables).
+- **Not in `pnpm test`:** the full scale takes too long; a 1% scale smoke
+  test is.
+- **Size:** medium · $4.
+
 ### O3 · Field Sales pack and the Rapid extension
 - **Depends on:** O1 (O2 only for the tests that persist objects).
 - **Scope:** the `field-sales` pack v1:
@@ -252,7 +302,7 @@ O0 ─► O1 ─► O2 ─┬─► O3 ─┬─► O5 ─► O6 ─► O8 ─�
 - **Size:** small · $2.
 
 ### O4 · Airtable → ontology mapping
-- **Depends on:** O2. The O3 types are needed for the Rapid mapping test, so
+- **Depends on:** O2 and a GO from O2a. The O3 types are needed for the Rapid mapping test, so
   start it after O3 or in parallel and merge O3 first.
 - **Scope:**
   - Extract the listing, rate limiting (5/s per base), 429/422 handling and
@@ -370,8 +420,8 @@ O0 ─► O1 ─► O2 ─┬─► O3 ─┬─► O5 ─► O6 ─► O8 ─�
     own questions
 - **Size:** small · $2.
 
-**Phase A total:** 11 runs, about $40 at the guesses above (the toy run cost
-$1.54). Critical path: O0 → O1 → O2 → O3 → O4 → O5 → O6 → O7/O8 → O10.
+**Phase A total:** 12 runs, about $44 at the guesses above (the toy run cost
+$1.54). Critical path: O0 → O1 → O2 → O2a → O3 → O4 → O5 → O6 → O7/O8 → O10.
 
 ---
 
@@ -410,6 +460,12 @@ model can propose.
   `salesforceId`, … to core types feels quick and stops scaling at the
   second or third connector. Decision 8 keeps them in the crosswalk; the
   loader and pack review enforce it.
+- **jsonb storage slows down at scale.** Unindexed filters, planner
+  estimates and aggregations over documents get slow long before 100
+  customers. O2a measures it at that scale before data is built on it, the
+  query layer refuses unindexed filters on large types, and decision 2's
+  escape hatches let one type move to typed storage without touching
+  callers. The bench is re-run before SAP (B3).
 - **Airtable limits** (100k API calls per month, 50k records): the ontology
   sync shares the text source's listing and runs after it, not twice. Check
   the call budget in O4 tests (calls per full run ≤ tables × pages).
