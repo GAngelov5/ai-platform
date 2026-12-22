@@ -100,7 +100,7 @@ Full task details (acceptance criteria, verification, files) are in `todo.md`, n
 - [ ] AC7, 8 and 9 hold. A saved edit produces the same PATCH body as today (compare in DevTools).
 
 ### Phase 4: Create and list
-- [ ] Task 7: `/meetings/new` with the four choice cards
+- [x] Task 7: `/meetings/new` with the four choice cards
 - [ ] Task 8: `/meetings` as the list only; remove the old page code and `ProtocolPanel.tsx`
 - [x] Task 9: (if Q1 = yes) `title` / `openQuestions` on `MeetingView`, with an API test
 

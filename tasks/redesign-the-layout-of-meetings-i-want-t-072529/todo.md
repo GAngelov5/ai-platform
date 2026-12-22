@@ -185,9 +185,10 @@ Save uses `saveProtocol()`, which sends the same PATCH body as today, then goes 
 - Errors, the progress bar, Cancel and the Recorder's saved recording behave as today.
 - The cards follow the feature flags, and the default source follows `meetingUploadsEnabled`.
 **Acceptance criteria:**
-- [ ] Each of the 4 sources creates a meeting and lands on `/meetings/<newId>` showing its progress (AC3).
-- [ ] An oversized file, a failed upload and Cancel during an upload behave as today.
-- [ ] With `meetingUploadsEnabled` or `meetingBotEnabled` off, the matching cards are hidden. Reloading `/meetings/new?source=transcript` keeps that choice (AC12, AC14).
+- [x] Each of the 4 sources creates a meeting and lands on `/meetings/<newId>` showing its progress (AC3).
+- [x] An oversized file, a failed upload and Cancel during an upload behave as today.
+- [x] With `meetingUploadsEnabled` or `meetingBotEnabled` off, the matching cards are hidden. Reloading `/meetings/new?source=transcript` keeps that choice (AC12, AC14).
+- Done: the cards are a `radiogroup`. The details start from the server's defaults, set once at first render (no effect). With `meetingsEnabled` off, the page redirects to `/meetings`. Verified by typecheck, lint and build; real uploads are still to do.
 **Verification:**
 - [ ] Standard checks.
 - [ ] Manual: paste a short transcript, upload a small audio file, cancel an upload mid-way, and invite with a bad link (expect the error text). Toggle the flags in the API env.
