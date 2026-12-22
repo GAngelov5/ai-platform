@@ -121,9 +121,6 @@ export function ProtocolSidebar({
             <Link href={`/meetings/${meeting.id}/protocol`} className={`${buttonClass} inline-flex items-center !text-ink no-underline`}>
               {t("meetings.protocol.editProtocol")}
             </Link>
-            <button type="button" onClick={() => void actions.rewrite()} disabled={busy} className={buttonClass}>
-              {t("meetings.protocol.rewrite")}
-            </button>
           </div>
         )}
         {saved && (

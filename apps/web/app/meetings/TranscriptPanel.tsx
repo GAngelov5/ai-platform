@@ -5,6 +5,7 @@ import { isTerminalMeeting } from "./status";
 import type { MeetingDetail, MeetingView, TranscriptSegment } from "@platform/contracts";
 import { useT } from "@platform/ui";
 import { api } from "../../lib/api";
+import { deleteMeeting, retranscribe as retranscribeMeeting } from "./meetingActions";
 import { buttonClass, clock, dangerClass, inputClass, VOICE_COLORS } from "./ui";
 
 /**
@@ -14,7 +15,7 @@ import { buttonClass, clock, dangerClass, inputClass, VOICE_COLORS } from "./ui"
 export function paragraphs(segments: TranscriptSegment[]) {
   const out: { key: string; speaker: string | null; start: number; end: number; lines: TranscriptSegment[] }[] = [];
   for (const seg of segments) {
-    const last = out[out.length - 1];
+    const last = out.at(-1);
     const untimed = !!last && last.end === 0 && seg.end === 0;
     if (last && last.speaker === seg.speaker && (untimed ? seg.speaker !== null : seg.start - last.end < 6)) {
       last.lines.push(seg);
@@ -28,8 +29,9 @@ const fmtDuration = (s: number) => (s >= 3600 ? `${Math.floor(s / 3600)}:${Strin
 
 /**
  * The transcript, with the recording to listen to (click a time to hear that moment), the names
- * of the voices, and transcribing again or deleting the meeting. The meeting's details are on the
- * protocol's side.
+ * of the voices, and transcribing again or deleting the meeting (unless `actions` is false, where
+ * the page offers those itself). The meeting's details are on the protocol's side. Key it by the
+ * meeting so a new one starts clean.
  */
 export function TranscriptPanel({
   detail,
@@ -39,6 +41,7 @@ export function TranscriptPanel({
   onMeeting,
   onDeleted,
   errorText,
+  actions = true,
 }: {
   detail: MeetingDetail | undefined;
   meeting: MeetingView;
@@ -48,9 +51,11 @@ export function TranscriptPanel({
   onMeeting: (m: MeetingView) => void;
   onDeleted: () => void;
   errorText: (err: unknown) => string;
+  /** Offer Transcribe again and Delete here. */
+  actions?: boolean;
 }) {
   const { t, lang } = useT();
-  const segments = detail?.segments ?? [];
+  const segments = useMemo(() => detail?.segments ?? [], [detail]);
   const names = detail?.speakerNames ?? {};
   const paras = useMemo(() => paragraphs(segments), [segments]);
   // An added transcript may have no times, or no speakers.
@@ -74,12 +79,6 @@ export function TranscriptPanel({
   const [saved, setSaved] = useState<string>();
   const locked = !!meeting.approvedAt;
 
-  useEffect(() => {
-    setSpeakerDraft(undefined);
-    setError(undefined);
-    stick.current = true;
-  }, [meeting.id]);
-
   // Keep the newest line in view while a meeting is live, unless the reader scrolled up.
   useEffect(() => {
     const el = list.current;
@@ -98,11 +97,16 @@ export function TranscriptPanel({
     const target = [...paras].reverse().find((p) => p.start <= focus.at + 1) ?? paras[0];
     if (!target) return;
     stick.current = false;
-    setHighlight(target.key);
-    setTimeout(() => document.getElementById(`para-${target.key}`)?.scrollIntoView({ block: "center", behavior: "smooth" }), 50);
+    const show = setTimeout(() => {
+      setHighlight(target.key);
+      document.getElementById(`para-${target.key}`)?.scrollIntoView({ block: "center", behavior: "smooth" });
+    }, 50);
     seek(focus.at);
     const off = setTimeout(() => setHighlight((h) => (h === target.key ? undefined : h)), 3000);
-    return () => clearTimeout(off);
+    return () => {
+      clearTimeout(show);
+      clearTimeout(off);
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [focus?.n]);
 
@@ -111,8 +115,8 @@ export function TranscriptPanel({
     setError(undefined);
     try {
       await fn();
-    } catch (err) {
-      setError(errorText(err));
+    } catch (error_) {
+      setError(errorText(error_));
     } finally {
       setBusy(undefined);
     }
@@ -131,12 +135,12 @@ export function TranscriptPanel({
   const retranscribe = () =>
     run("retranscribe", async () => {
       if (!window.confirm(t("meetings.retranscribe.confirm"))) return;
-      onMeeting(await api<MeetingView>(`/api/meetings/${meeting.id}/retranscribe`, { method: "POST" }));
+      onMeeting(await retranscribeMeeting(meeting.id));
     });
   const remove = () =>
     run("delete", async () => {
       if (!window.confirm(t("meetings.delete.confirm"))) return;
-      await api(`/api/meetings/${meeting.id}`, { method: "DELETE" });
+      await deleteMeeting(meeting.id);
       onDeleted();
     });
 
@@ -235,21 +239,25 @@ export function TranscriptPanel({
           </section>
         )}
 
+        {(segments.length > 0 || actions) && (
         <section className={box}>
           {segments.length > 0 && (
             <a href={`/api/meetings/${meeting.id}/transcript.md?lang=${lang}`} download className={`${buttonClass} flex items-center justify-center !text-ink no-underline`}>
               {meeting.protocolStatus === "ready" ? t("meetings.downloadProtocol") : t("meetings.download")}
             </a>
           )}
-          {meeting.hasRecording && isTerminalMeeting(meeting.status) && !locked && (
+          {actions && meeting.hasRecording && isTerminalMeeting(meeting.status) && !locked && (
             <button type="button" disabled={!!busy || meeting.protocolStatus === "pending"} onClick={() => void retranscribe()} className={buttonClass}>
               {t("meetings.retranscribe.button")}
             </button>
           )}
-          <button type="button" disabled={!!busy} onClick={() => void remove()} className={dangerClass}>
-            {t("meetings.delete.button")}
-          </button>
+          {actions && (
+            <button type="button" disabled={!!busy} onClick={() => void remove()} className={dangerClass}>
+              {t("meetings.delete.button")}
+            </button>
+          )}
         </section>
+        )}
         {error && (
           <p role="alert" className="m-0 rounded-xl border border-danger-line bg-surface px-3.5 py-2.5 text-sm text-danger">
             {error}

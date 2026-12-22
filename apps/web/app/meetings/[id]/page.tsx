@@ -2,24 +2,34 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { useParams, useRouter } from "next/navigation";
+import { useParams, usePathname, useRouter, useSearchParams } from "next/navigation";
 import type { MeetingDetail, MeetingView } from "@platform/contracts";
 import { useT } from "@platform/ui";
 import { api } from "../../../lib/api";
 import { useSession } from "../../../lib/useSession";
 import { Header } from "../../Header";
+import { deleteMeeting, retranscribe } from "../meetingActions";
 import { MeetingDetailsBox } from "../MeetingDetailsBox";
+import { MeetingMenu, type MenuItem } from "../MeetingMenu";
 import { MeetingProgress } from "../MeetingProgress";
 import { badgeOf, LANG_KEY, lengthText, sourceOf, statusText, titleOf, useErrorText } from "../meetingView";
 import { useProtocolActions } from "../protocol";
 import { ProtocolDocument } from "../ProtocolDocument";
 import { ProtocolSidebar, sideBox } from "../ProtocolSidebar";
 import { isTerminalMeeting as isTerminal } from "../status";
+import { TranscriptDrawer } from "../TranscriptDrawer";
 import { TranscriptPanel } from "../TranscriptPanel";
 import { buttonClass, primaryClass } from "../ui";
 import { useMeeting } from "../useMeeting";
 
 type Follow = ReturnType<typeof useMeeting>;
+
+/** The moment asked for in the URL (`?t=<seconds>`), if any. */
+const momentOf = (raw: string | null) => {
+  if (raw === null || raw.trim() === "") return undefined;
+  const at = Number(raw);
+  return Number.isFinite(at) && at >= 0 ? at : undefined;
+};
 
 /** One meeting: its progress while it is live or being processed, then its protocol. */
 export default function MeetingPage() {
@@ -67,6 +77,8 @@ export default function MeetingPage() {
 
 function MeetingBody({ detail, follow, logo }: { detail: MeetingDetail; follow: Follow; logo: boolean }) {
   const router = useRouter();
+  const pathname = usePathname();
+  const params = useSearchParams();
   const { t, when } = useT();
   const errorText = useErrorText();
   const { unreachable, onDetail, onMeeting, onMeetingView } = follow;
@@ -75,7 +87,11 @@ function MeetingBody({ detail, follow, logo }: { detail: MeetingDetail; follow: 
   const [stopping, setStopping] = useState(false);
   const [error, setError] = useState<string>();
   const [showLabels, setShowLabels] = useState(true);
-  const [focus, setFocus] = useState<{ at: number; n: number }>();
+  const [busy, setBusy] = useState(false);
+  // The transcript drawer lives in the URL, so a moment can be linked to: ?t=<seconds>, or ?transcript=1.
+  const urlMoment = momentOf(params.get("t"));
+  const [focus, setFocus] = useState<{ at: number; n: number } | undefined>(() => (urlMoment === undefined ? undefined : { at: urlMoment, n: 1 }));
+  const drawerOpen = urlMoment !== undefined || params.get("transcript") === "1";
 
   const stop = async () => {
     setStopping(true);
@@ -89,17 +105,61 @@ function MeetingBody({ detail, follow, logo }: { detail: MeetingDetail; follow: 
     }
   };
 
-  /** Shows the transcript at the moment a point was said, and plays it. */
+  /** Opens the transcript at the moment a point was said, and plays it. */
   const jump = (at: number) => {
     setFocus((f) => ({ at, n: (f?.n ?? 0) + 1 }));
-    document.getElementById("meeting-transcript")?.scrollIntoView({ block: "start", behavior: "smooth" });
+    router.replace(`${pathname}?t=${Math.floor(at)}`, { scroll: false });
+  };
+  const openTranscript = () => router.replace(`${pathname}?transcript=1`, { scroll: false });
+  const closeTranscript = () => {
+    setFocus(undefined);
+    router.replace(pathname, { scroll: false });
   };
 
+  const run = async (fn: () => Promise<void>) => {
+    setBusy(true);
+    setError(undefined);
+    try {
+      await fn();
+    } catch (error_) {
+      setError(errorText(error_));
+    } finally {
+      setBusy(false);
+    }
+  };
+  const locked = meeting.approvedAt !== null;
   const ended = isTerminal(meeting.status) && detail.segments.length > 0;
-  const transcript = (
-    <section id="meeting-transcript" aria-label={t("meetings.transcript")} className="mt-5 rounded-[16px] border border-line bg-surface p-5 print:hidden">
-      <TranscriptPanel detail={detail} meeting={meeting} focus={focus} errorText={errorText} onDetail={onDetail} onMeeting={onMeeting} onDeleted={() => router.push("/meetings")} />
-    </section>
+  const menu: MenuItem[] = [];
+  if (ended && !locked && meeting.protocolStatus !== "pending" && protocol) {
+    menu.push({ key: "rewrite", label: t("meetings.protocol.rewrite"), disabled: actions.busy, onSelect: () => void actions.rewrite() });
+  }
+  if (meeting.hasRecording && isTerminal(meeting.status) && !locked) {
+    menu.push({
+      key: "retranscribe",
+      label: t("meetings.retranscribe.button"),
+      disabled: busy || meeting.protocolStatus === "pending",
+      onSelect: () =>
+        void run(async () => {
+          if (!window.confirm(t("meetings.retranscribe.confirm"))) return;
+          onMeeting(await retranscribe(meeting.id));
+        }),
+    });
+  }
+  menu.push({
+    key: "delete",
+    label: t("meetings.delete.button"),
+    danger: true,
+    disabled: busy,
+    onSelect: () =>
+      void run(async () => {
+        if (!window.confirm(t("meetings.delete.confirm"))) return;
+        await deleteMeeting(meeting.id);
+        router.push("/meetings");
+      }),
+  });
+
+  const panel = (inDrawer: boolean) => (
+    <TranscriptPanel key={meeting.id} detail={detail} meeting={meeting} focus={inDrawer ? focus : undefined} actions={false} errorText={errorText} onDetail={onDetail} onMeeting={onMeeting} onDeleted={() => router.push("/meetings")} />
   );
 
   return (
@@ -116,6 +176,16 @@ function MeetingBody({ detail, follow, logo }: { detail: MeetingDetail; follow: 
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          {protocol && (
+            <button type="button" onClick={openTranscript} className={`${buttonClass} min-h-10`}>
+              {t("meetings.openTranscript")}
+            </button>
+          )}
+          {protocol && !locked && (
+            <Link href={`/meetings/${meeting.id}/protocol`} className={`${primaryClass} inline-flex items-center no-underline`}>
+              {t("meetings.protocol.editProtocol")}
+            </Link>
+          )}
           {!isTerminal(meeting.status) && meeting.status !== "stopping" && (
             <button
               type="button"
@@ -126,6 +196,7 @@ function MeetingBody({ detail, follow, logo }: { detail: MeetingDetail; follow: 
               {stopping ? t("meetings.stopping") : meeting.platform === "upload" ? t("meetings.upload.stop") : t("meetings.stop")}
             </button>
           )}
+          <MeetingMenu items={menu} />
         </div>
       </div>
       {error && (
@@ -145,13 +216,19 @@ function MeetingBody({ detail, follow, logo }: { detail: MeetingDetail; follow: 
               <ProtocolSidebar detail={detail} protocol={protocol} actions={actions} saved={actions.saved} showLabels={showLabels} onShowLabels={setShowLabels} onDetail={onDetail} errorText={errorText} />
             </div>
           </div>
-          {transcript}
+          {drawerOpen && (
+            <TranscriptDrawer title={t("meetings.transcript")} subtitle={titleOf(t, meeting)} onClose={closeTranscript}>
+              {panel(true)}
+            </TranscriptDrawer>
+          )}
         </>
       ) : (
         <>
           <MeetingProgress meeting={meeting} unreachable={unreachable} />
           {ended && <ProtocolState detail={detail} actions={actions} onDetail={onDetail} errorText={errorText} />}
-          {transcript}
+          <section aria-label={t("meetings.transcript")} className="mt-5 rounded-[16px] border border-line bg-surface p-5 print:hidden">
+            {panel(false)}
+          </section>
         </>
       )}
     </>

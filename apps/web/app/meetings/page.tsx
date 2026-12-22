@@ -529,7 +529,7 @@ export default function MeetingsPage() {
                   </div>
                 )}
                 <div className={`mt-4 print:hidden ${shownTab === "transcript" ? "" : "hidden"}`}>
-                  <TranscriptPanel detail={selected} meeting={sel} focus={focus} errorText={errorText} onDetail={onDetail} onMeeting={onMeeting} onDeleted={onDeleted} />
+                  <TranscriptPanel key={sel.id} detail={selected} meeting={sel} focus={focus} errorText={errorText} onDetail={onDetail} onMeeting={onMeeting} onDeleted={onDeleted} />
                 </div>
               </section>
             )}

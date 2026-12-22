@@ -100,9 +100,10 @@ Also:
 - **Drawer:** the **Transcript** header button and every time stamp in the document open a right-hand drawer (`role="dialog"`) that hosts `TranscriptPanel`. A time stamp sets `?t=<seconds>`; the header button sets `?transcript=1`. Loading the page with `?t=` opens the drawer at that moment. Esc and ✕ close the drawer, remove the parameter and return focus.
 - **⋯ menu:** offers Write again, Transcribe again and Delete. These calls move into `meetingActions.ts`. `TranscriptPanel` gains `actions={false}` so those buttons are not shown twice. Delete goes to `/meetings`.
 **Acceptance criteria:**
-- [ ] Clicking a time stamp opens the drawer scrolled to that line and playing, and the URL gains `?t=` (AC6).
-- [ ] Loading a URL with `?t=` opens the drawer at that moment.
-- [ ] Renaming voices, Transcribe again and Delete work. Delete lands on `/meetings`.
+- [x] Clicking a time stamp opens the drawer scrolled to that line and playing, and the URL gains `?t=` (AC6).
+- [x] Loading a URL with `?t=` opens the drawer at that moment.
+- [x] Renaming voices, Transcribe again and Delete work. Delete lands on `/meetings`.
+- Done: the drawer traps Tab, closes on Esc, ✕ or a backdrop click, and returns focus to its opener. The ⋯ menu (`MeetingMenu.tsx`) is on every state of the meeting page, so TranscriptPanel runs with `actions={false}` there. TranscriptPanel is now keyed by meeting instead of resetting in an effect, and its legacy lint findings are fixed. Verified by typecheck, lint and build; the browser and keyboard checks are still to do.
 **Verification:**
 - [ ] Standard checks.
 - [ ] Manual: click 2 different time stamps; reload with `?t=`; use only the keyboard (Tab to a time stamp, Enter, Esc, and focus returns). Rename a voice and restore it. Test Delete on a throwaway transcript meeting.

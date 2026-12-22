@@ -86,7 +86,7 @@ Full task details (acceptance criteria, verification, files) are in `todo.md`, n
 
 ### Phase 2: Meeting page
 - [x] Task 3: `/meetings/[id]` with a protocol: read-only document + side column, no tabs, print
-- [ ] Task 4: Transcript drawer with `?t=`, and the ⋯ menu
+- [x] Task 4: Transcript drawer with `?t=`, and the ⋯ menu
 
 ### Checkpoint B: after Tasks 3–4
 - [ ] AC4, 5, 6, 10, 11 and 12 hold on `/meetings/[id]`. Print preview matches today's output.

@@ -4,6 +4,7 @@ import { useState } from "react";
 import type { MeetingDetail, MeetingProtocol, MeetingView, ProtocolLabel, UpdateMeetingProtocolRequest } from "@platform/contracts";
 import { useT } from "@platform/ui";
 import { api } from "../../lib/api";
+import { rewriteProtocol } from "./meetingActions";
 
 /** The protocol as people change it: everything but the server's own stamps. */
 export type ProtocolBody = UpdateMeetingProtocolRequest["protocol"];
@@ -144,7 +145,7 @@ export function useProtocolActions({
     rewrite: () =>
       run(async () => {
         if (protocol?.editedAt && !window.confirm(t("meetings.protocol.rewriteConfirm"))) return;
-        onMeeting(await api<MeetingView>(`/api/meetings/${meeting.id}/protocol`, { method: "POST" }));
+        onMeeting(await rewriteProtocol(meeting.id));
       }),
   };
 }
