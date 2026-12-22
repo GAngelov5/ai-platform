@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import { MEETING_LANGUAGES, type MeetingDetail, type MeetingDetails, type MeetingView } from "@platform/contracts";
 import { useT } from "@platform/ui";
 import { api, ApiRequestError, uploadFile } from "../../lib/api";
@@ -455,7 +456,11 @@ export default function MeetingsPage() {
               <section aria-label={titleOf(t, sel)} className="min-w-0 flex-[999_1_640px] rounded-[16px] border border-line bg-surface p-6 print:border-0 print:p-0">
                 <div className="flex flex-wrap items-start justify-between gap-3 print:hidden">
                   <div className="min-w-0">
-                    <h2 className="truncate text-[20px] font-bold tracking-tight">{titleOf(t, sel)}</h2>
+                    <h2 className="truncate text-[20px] font-bold tracking-tight">
+                      <Link href={`/meetings/${sel.id}`} className="text-ink hover:text-brand">
+                        {titleOf(t, sel)}
+                      </Link>
+                    </h2>
                     <p className="truncate text-[13px] text-muted">
                       {when(sel.createdAt)} · {sourceOf(t, sel)} · {t(LANG_KEY[sel.language])}
                     </p>

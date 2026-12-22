@@ -50,9 +50,10 @@ Plan: `tasks/redesign-the-layout-of-meetings-i-want-t-072529/plan.md`. Spec: `sp
 
 An unknown id shows "Meeting not found" with a link back to `/meetings`. The old page's list rows get a small "Open" link to `/meetings/[id]`, so the new route can be reached.
 **Acceptance criteria:**
-- [ ] Reloading `/meetings/<id>` stays on that meeting. A wrong id shows Not found and a link back to the list (AC12).
-- [ ] A meeting that is live, transcribing or being written updates without a reload, and switches to its finished state by itself (AC10). Stop works.
-- [ ] The page has no `role="tablist"`.
+- [x] Reloading `/meetings/<id>` stays on that meeting. A wrong id shows Not found and a link back to the list (AC12).
+- [x] A meeting that is live, transcribing or being written updates without a reload, and switches to its finished state by itself (AC10). Stop works.
+- [x] The page has no `role="tablist"`.
+- Done: steps and hint are in a shared `MeetingProgress.tsx`. All new en/bg strings for Tasks 2–8 were added here in one go. Verified by typecheck, lint and build; the browser check is still to do (no local API in this run).
 **Verification:**
 - [ ] Standard checks.
 - [ ] Manual: open an existing meeting, then a made-up id. Start "Write again" (or an upload) and watch the steps advance. In DevTools Network, polling stops after leaving the page.

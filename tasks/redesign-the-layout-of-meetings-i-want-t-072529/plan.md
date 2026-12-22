@@ -78,7 +78,7 @@ Full task details (acceptance criteria, verification, files) are in `todo.md`, n
 
 ### Phase 1: Foundation
 - [x] Task 1: Move the view helpers and the polling hook out of `page.tsx` (no visible change)
-- [ ] Task 2: `/meetings/[id]` for meetings in progress: header, steps, hint, Stop, polling, not-found
+- [x] Task 2: `/meetings/[id]` for meetings in progress: header, steps, hint, Stop, polling, not-found
 
 ### Checkpoint A: after Tasks 1–2
 - [ ] typecheck, lint:changed and build pass. The old `/meetings` behaves exactly as before.
