@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import { PROTOCOL_LABELS, type MeetingDetail, type MeetingProtocol, type MeetingView } from "@platform/contracts";
 import { useT } from "@platform/ui";
 import { bodyOf, docWords, saveProtocol, type ProtocolBody, type ProtocolPointBody, type ProtocolTaskBody } from "./protocol";
+import { movePoint, removePoint } from "./protocolEdits";
 import { TranscriptPanel } from "./TranscriptPanel";
 import { buttonClass, clock, dangerClass, inputClass, newId, primaryClass, textareaClass } from "./ui";
 import { useUnsavedGuard } from "./useUnsavedGuard";
@@ -22,18 +23,6 @@ const reveal = (elementId: string) => {
   el?.scrollIntoView({ block: "start", behavior: "smooth" });
   el?.querySelector<HTMLElement>("input,textarea,select")?.focus({ preventScroll: true });
 };
-
-/** The list with one entry moved one place up (-1) or down (+1). */
-function moved<T>(list: T[], from: number, by: -1 | 1): T[] {
-  const to = from + by;
-  const a = list.at(from);
-  const b = list.at(to);
-  if (to < 0 || to >= list.length || a === undefined || b === undefined) return list;
-  const out = [...list];
-  out[from] = b;
-  out[to] = a;
-  return out;
-}
 
 /**
  * The protocol as a form: header, participants, each point with its typed items, and the task
@@ -145,7 +134,7 @@ export function ProtocolEditor({
                 <button
                   type="button"
                   disabled={i === 0}
-                  onClick={() => set({ points: moved(p.points, i, -1) })}
+                  onClick={() => setP((x) => movePoint(x, i, -1))}
                   className={moveButton}
                   aria-label={`${t("meetings.editor.moveUp")}: ${i + 1}`}
                   title={t("meetings.editor.moveUp")}
@@ -155,7 +144,7 @@ export function ProtocolEditor({
                 <button
                   type="button"
                   disabled={i === p.points.length - 1}
-                  onClick={() => set({ points: moved(p.points, i, 1) })}
+                  onClick={() => setP((x) => movePoint(x, i, 1))}
                   className={moveButton}
                   aria-label={`${t("meetings.editor.moveDown")}: ${i + 1}`}
                   title={t("meetings.editor.moveDown")}
@@ -205,7 +194,7 @@ export function ProtocolEditor({
               <div className="flex items-center gap-2">
                 <b className="text-[16px]">{i + 1}.</b>
                 <input aria-label={t("meetings.protocol.pointTitle")} value={pt.title} onChange={(e) => setPoint(pt.id, { title: e.target.value })} className={`${inputClass} font-bold`} />
-                <button type="button" onClick={() => set({ points: p.points.filter((x) => x.id !== pt.id) })} className={dangerClass} title={t("meetings.protocol.removePoint")} aria-label={t("meetings.protocol.removePoint")}>
+                <button type="button" onClick={() => setP((x) => removePoint(x, pt.id))} className={dangerClass} title={t("meetings.protocol.removePoint")} aria-label={t("meetings.protocol.removePoint")}>
                   ✕
                 </button>
               </div>

@@ -8,7 +8,7 @@
     "build": "next build",
     "start": "next start --port 3000",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "test": "echo 'web: covered by API tests and scripts/smoke.mjs; Playwright arrives in Phase 4'"
+    "test": "node --test 'test/**/*.test.ts'"
   },
   "dependencies": {
     "@platform/contracts": "workspace:*",
