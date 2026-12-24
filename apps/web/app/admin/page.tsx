@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { useT, type MessageKey } from "@platform/ui";
+import { formatDate, useT, type MessageKey } from "@platform/ui";
 import { api, ApiRequestError } from "../../lib/api";
 import { useSession } from "../../lib/useSession";
 import { Header } from "../Header";
@@ -268,16 +268,10 @@ function Integrations() {
 
 const LICENCE_TONE: Record<string, "ok" | "warn" | "alert" | "muted"> = { valid: "ok", grace: "warn", expired: "alert", none: "alert" };
 
-/** Dates on a licence need the year, unlike the console's other timestamps. */
-function useDay() {
-  const { lang } = useT();
-  return (iso?: string) => (iso ? new Date(iso).toLocaleDateString(lang === "bg" ? "bg-BG" : "en-GB", { day: "numeric", month: "long", year: "numeric" }) : "—");
-}
-
 /** The warning for a licence that is expiring, in grace, expired or missing; nothing when all is well. */
 function LicenceNotice({ l }: { l: any }) {
   const { t } = useT();
-  const day = useDay();
+  const day = formatDate;
   const text =
     l.status === "none"
       ? t("admin.licence.none")
@@ -299,7 +293,7 @@ function LicenceNotice({ l }: { l: any }) {
 
 function Agents() {
   const { t, tm } = useT();
-  const day = useDay();
+  const day = formatDate;
   const { data, error } = useLoad<any[]>("/api/admin/agents");
   const { data: l } = useLoad<any>("/api/admin/licence");
   if (error) return <ErrorText error={error} />;

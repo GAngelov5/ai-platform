@@ -4,6 +4,7 @@ import { copyFile, mkdir, readFile, rename, stat, unlink } from "node:fs/promise
 import { extname, join } from "node:path";
 import {
   MeetingDetailsSchema,
+  MeetingStatusSchema,
   TERMINAL_MEETING_STATUSES,
   type InviteMeetingBotRequest,
   type MeetingDetail,
@@ -214,7 +215,7 @@ export class MeetingCaptureService {
       meetingLink: r.meetingLink,
       language: r.language,
       botName: r.botName,
-      status: r.status as MeetingStatus,
+      status: MeetingStatusSchema.parse(r.status),
       createdAt: r.createdAt.toISOString(),
       endedAt: r.endedAt?.toISOString() ?? null,
       // Saved before a failure had plain words, or saved as the service said it: shown in plain words.
@@ -223,6 +224,8 @@ export class MeetingCaptureService {
       hasRecording: !!this.recordingPath(r),
       durationSeconds: r.durationSeconds ?? null,
       approvedAt: r.approvedAt?.toISOString() ?? null,
+      title: detailsOf(r).meetingType || null,
+      openQuestions: r.protocolStatus === "ready" ? (r.protocol?.questions.filter((q) => q.status === "open").length ?? 0) : 0,
     };
   }
 

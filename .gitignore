@@ -11,3 +11,6 @@ infra/compose/ragflow/upstream/
 evidence/
 next-env.d.ts
 .local/
+.harness/
+test-results/
+playwright-report/

@@ -11,6 +11,7 @@
     "jsx": "react-jsx",
     "strict": true,
     "noEmit": true,
+    "allowImportingTsExtensions": true,
     "isolatedModules": true,
     "skipLibCheck": true,
     "esModuleInterop": true,
@@ -30,6 +31,7 @@
     "next-env.d.ts",
     "app",
     "lib",
+    "test",
     ".next/types/**/*.ts",
     ".next/dev/types/**/*.ts"
   ],

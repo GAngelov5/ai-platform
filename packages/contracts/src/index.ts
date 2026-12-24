@@ -391,6 +391,10 @@ export const MeetingViewSchema = z.strictObject({
   durationSeconds: z.number().nullable(),
   /** The protocol was approved and is locked against changes. */
   approvedAt: z.iso.datetime().nullable(),
+  /** The meeting's type from its details ("Оперативка"), shown as its title; null when nobody gave one. Optional for older servers. */
+  title: z.string().nullable().optional(),
+  /** The protocol's questions still waiting for an answer; 0 without a protocol. Optional for older servers. */
+  openQuestions: z.number().int().min(0).optional(),
 });
 export type MeetingView = z.infer<typeof MeetingViewSchema>;
 

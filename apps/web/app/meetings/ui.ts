@@ -1,5 +1,7 @@
 /** Shared bits of the Meetings pages. */
 
+import { formatDate } from "@platform/ui";
+
 export const clock = (seconds: number) => {
   const s = Math.max(0, Math.round(seconds));
   const h = Math.floor(s / 3600);
@@ -19,8 +21,8 @@ export const primaryClass =
 export const dangerClass =
   "min-h-9 cursor-pointer rounded-[10px] border border-danger-line bg-surface px-3.5 text-sm font-semibold text-danger hover:bg-alert-bg disabled:cursor-default disabled:opacity-60";
 
-/** Today as the company's protocols write it: "04.12.2026 г.". */
-export const bgDate = (d = new Date()) => `${String(d.getDate()).padStart(2, "0")}.${String(d.getMonth() + 1).padStart(2, "0")}.${d.getFullYear()} г.`;
+/** Today as the company's protocols write it: "04.12.2026". */
+export const bgDate = (d = new Date()) => formatDate(d.toISOString());
 export const bgTime = (d: Date) => `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")} ч.`;
 
 /** Colours that tell the voices apart (readable on the light surface). */

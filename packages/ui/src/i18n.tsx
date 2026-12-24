@@ -399,7 +399,7 @@ const en = {
   "meetings.invite.note": "Let everyone know the meeting is recorded. Someone in the meeting admits the notetaker from the waiting room.",
   "meetings.list": "Your meetings",
   "meetings.emptyTitle": "No meetings yet",
-  "meetings.emptyText": "Upload or record a meeting above to get its transcript and protocol.",
+  "meetings.emptyText": "Upload or record a meeting to get its transcript and protocol.",
   "meetings.platform.zoom": "Zoom",
   "meetings.platform.teams": "Microsoft Teams",
   "meetings.platform.google_meet": "Google Meet",
@@ -435,8 +435,6 @@ const en = {
   "meetings.error.meeting_already_in_meeting": "The notetaker is already in this meeting.",
   "meetings.error.meeting_busy": "The notetaker is already in as many meetings as it can join at once. Stop one, or try again later.",
   "meetings.error.meeting_unavailable": "The notetaker service isn't reachable right now. Try again in a minute.",
-  "meetings.tab.transcript": "Transcript",
-  "meetings.tab.protocol": "Protocol",
   "meetings.step.protocol": "Protocol",
   "meetings.step.approved": "Approved",
   "meetings.badge.approved": "Approved",
@@ -444,16 +442,13 @@ const en = {
   "meetings.badge.writing": "Writing protocol",
   "meetings.badge.protocolFailed": "Protocol not written",
   "meetings.upload.hint.approved": "The protocol is approved and locked.",
-  "meetings.upload.hint.failedKept": "The recording couldn't be transcribed. It is kept: open the Transcript tab to transcribe it again.",
+  "meetings.upload.hint.failedKept": "The recording couldn't be transcribed. It is kept: choose Transcribe again in the ⋯ menu.",
   "meetings.upload.noteKept": "Bulgarian speech. Audio or video from Zoom, Teams, Google Meet, a phone or a voice recorder, up to {size}. Let everyone know the meeting is recorded. The recording is kept for listening back until you delete the meeting.",
   "meetings.new.title": "New meeting",
-  "meetings.new.uploadTab": "Upload a file",
-  "meetings.new.recordTab": "Record now",
   "meetings.new.chooseAnother": "Choose another file",
   "meetings.new.submit": "Upload and transcribe",
   "meetings.new.needFile": "Choose a recording or record the meeting first.",
   "meetings.new.stopFirst": "Stop the recording first.",
-  "meetings.new.transcriptTab": "Add a transcript",
   "meetings.transcriptTab.label": "Meeting transcript",
   "meetings.transcriptTab.placeholder": "Paste the transcript here, for example:\nMaria: Let's start with the budget.\nIvan: Agreed, we approve it.",
   "meetings.transcriptTab.choose": "Choose a file (.txt, .vtt, .srt)",
@@ -537,7 +532,6 @@ const en = {
   "meetings.protocol.openQuestions": "Questions for you",
   "meetings.protocol.showLabels": "Show labels and origin",
   "meetings.protocol.screenOnly": "Labels and the Origin column are shown here only; they are not printed or in the Word file.",
-  "meetings.protocol.edit": "Edit",
   "meetings.protocol.rewrite": "Write again",
   "meetings.protocol.rewriteConfirm": "Write the protocol again from the transcript? Your corrections are replaced.",
   "meetings.protocol.editing": "Editing the protocol",
@@ -579,6 +573,53 @@ const en = {
   "meetings.error.meeting_open_questions": "Answer or dismiss the model's questions before you approve the protocol.",
   "meetings.error.meeting_no_recording": "The recording of this meeting wasn't kept.",
   "meetings.downloadProtocol": "Download protocol",
+  "meetings.back": "All meetings",
+  "meetings.breadcrumb": "Breadcrumb",
+  "meetings.notFound": "Meeting not found",
+  "meetings.notFoundText": "It may have been deleted, or the link is wrong.",
+  "meetings.more": "More actions",
+  "meetings.openTranscript": "Transcript",
+  "meetings.drawer.close": "Close the transcript",
+  "meetings.protocol.editProtocol": "Edit protocol",
+  "meetings.protocol.status": "Protocol status",
+  "meetings.editor.unsaved": "Unsaved changes",
+  "meetings.editor.cancel": "Cancel",
+  "meetings.editor.header": "Header",
+  "meetings.editor.participantsHint": "separated by commas",
+  "meetings.editor.items": "Items",
+  "meetings.editor.tasks": "Tasks",
+  "meetings.editor.outline": "Outline",
+  "meetings.editor.headerAndParticipants": "Header and participants",
+  "meetings.editor.point": "Point {n}",
+  "meetings.editor.untitledPoint": "Untitled point",
+  "meetings.editor.moveUp": "Move up",
+  "meetings.editor.moveDown": "Move down",
+  "meetings.editor.reference": "Transcript for reference",
+  "meetings.editor.leaveConfirm": "Leave without saving? Your changes will be lost.",
+  "meetings.editor.removeTask": "Remove this task",
+  "meetings.new.where": "1. Where does the meeting come from?",
+  "meetings.new.detailsStep": "2. Details",
+  "meetings.new.card.upload": "Upload a recording",
+  "meetings.new.card.uploadText": "Audio or video file, up to {size}",
+  "meetings.new.card.record": "Record here",
+  "meetings.new.card.recordText": "Use this device's microphone",
+  "meetings.new.card.transcript": "Add a transcript",
+  "meetings.new.card.transcriptText": "Teams, Zoom or Meet export, or pasted text",
+  "meetings.new.card.invite": "Invite the notetaker",
+  "meetings.new.card.inviteText": "It joins a live Zoom, Teams or Meet call",
+  "meetings.newButton": "＋ New meeting",
+  "meetings.filter.label": "Show",
+  "meetings.filter.all": "All",
+  "meetings.filter.attention": "Needs attention",
+  "meetings.filter.approved": "Approved",
+  "meetings.search": "Search meetings",
+  "meetings.col.meeting": "Meeting",
+  "meetings.col.date": "Date",
+  "meetings.col.source": "Source",
+  "meetings.col.length": "Length",
+  "meetings.col.protocol": "Protocol",
+  "meetings.noMatch": "No meetings match.",
+  "meetings.badge.questions": "questions: {n}",
 } as const;
 
 export type MessageKey = keyof typeof en;
@@ -624,7 +665,7 @@ const bg: Record<MessageKey, string> = {
   "meetings.invite.note": "Уведомете участниците, че срещата се записва. Някой в срещата допуска водещия протокола от чакалнята.",
   "meetings.list": "Вашите срещи",
   "meetings.emptyTitle": "Все още няма срещи",
-  "meetings.emptyText": "Качете или запишете среща по-горе, за да получите стенограма и протокол.",
+  "meetings.emptyText": "Качете или запишете среща, за да получите стенограма и протокол.",
   "meetings.platform.zoom": "Zoom",
   "meetings.platform.teams": "Microsoft Teams",
   "meetings.platform.google_meet": "Google Meet",
@@ -660,8 +701,6 @@ const bg: Record<MessageKey, string> = {
   "meetings.error.meeting_already_in_meeting": "Водещият протокола вече е в тази среща.",
   "meetings.error.meeting_busy": "Водещият протокола вече е в толкова срещи, колкото може да поеме едновременно. Спрете някоя или опитайте по-късно.",
   "meetings.error.meeting_unavailable": "Услугата за водене на протокол не е достъпна в момента. Опитайте след минута.",
-  "meetings.tab.transcript": "Стенограма",
-  "meetings.tab.protocol": "Протокол",
   "meetings.step.protocol": "Протокол",
   "meetings.step.approved": "Утвърден",
   "meetings.badge.approved": "Утвърден",
@@ -669,16 +708,13 @@ const bg: Record<MessageKey, string> = {
   "meetings.badge.writing": "Пише се протокол",
   "meetings.badge.protocolFailed": "Протоколът не е написан",
   "meetings.upload.hint.approved": "Протоколът е утвърден и заключен.",
-  "meetings.upload.hint.failedKept": "Записът не можа да бъде транскрибиран. Пазим го: отворете „Стенограма“, за да го транскрибирате отново.",
+  "meetings.upload.hint.failedKept": "Записът не можа да бъде транскрибиран. Пазим го: изберете „Транскрибирай отново“ от менюто ⋯.",
   "meetings.upload.noteKept": "Реч на български. Аудио или видео от Zoom, Teams, Google Meet, телефон или диктофон, до {size}. Уведомете участниците, че срещата се записва. Записът се пази за прослушване, докато не изтриете срещата.",
   "meetings.new.title": "Нова среща",
-  "meetings.new.uploadTab": "Качи файл",
-  "meetings.new.recordTab": "Запиши сега",
   "meetings.new.chooseAnother": "Изберете друг файл",
   "meetings.new.submit": "Качи и транскрибирай",
   "meetings.new.needFile": "Първо изберете запис или запишете срещата.",
   "meetings.new.stopFirst": "Първо спрете записа.",
-  "meetings.new.transcriptTab": "Добави стенограма",
   "meetings.transcriptTab.label": "Стенограма на срещата",
   "meetings.transcriptTab.placeholder": "Поставете стенограмата тук, например:\nМария: Да започнем с бюджета.\nИван: Съгласен, одобряваме го.",
   "meetings.transcriptTab.choose": "Изберете файл (.txt, .vtt, .srt)",
@@ -762,7 +798,6 @@ const bg: Record<MessageKey, string> = {
   "meetings.protocol.openQuestions": "Въпроси към вас",
   "meetings.protocol.showLabels": "Покажи етикети и произход",
   "meetings.protocol.screenOnly": "Етикетите и колоната „Произход“ се виждат само тук; не излизат при печат и в Word файла.",
-  "meetings.protocol.edit": "Редактирай",
   "meetings.protocol.rewrite": "Напиши отново",
   "meetings.protocol.rewriteConfirm": "Да се напише ли протоколът отново по стенограмата? Ръчните ви корекции ще бъдат заменени.",
   "meetings.protocol.editing": "Редактиране на протокола",
@@ -804,6 +839,53 @@ const bg: Record<MessageKey, string> = {
   "meetings.error.meeting_open_questions": "Отговорете на въпросите на модела или ги отхвърлете, преди да утвърдите протокола.",
   "meetings.error.meeting_no_recording": "Записът на тази среща не е запазен.",
   "meetings.downloadProtocol": "Изтегли протокола",
+  "meetings.back": "Всички срещи",
+  "meetings.breadcrumb": "Навигация",
+  "meetings.notFound": "Срещата не е намерена",
+  "meetings.notFoundText": "Може да е изтрита или връзката е грешна.",
+  "meetings.more": "Още действия",
+  "meetings.openTranscript": "Стенограма",
+  "meetings.drawer.close": "Затвори стенограмата",
+  "meetings.protocol.editProtocol": "Редактирай протокола",
+  "meetings.protocol.status": "Състояние на протокола",
+  "meetings.editor.unsaved": "Незапазени промени",
+  "meetings.editor.cancel": "Откажи",
+  "meetings.editor.header": "Заглавие",
+  "meetings.editor.participantsHint": "разделени със запетая",
+  "meetings.editor.items": "Елементи",
+  "meetings.editor.tasks": "Задачи",
+  "meetings.editor.outline": "Съдържание",
+  "meetings.editor.headerAndParticipants": "Заглавие и участници",
+  "meetings.editor.point": "Точка {n}",
+  "meetings.editor.untitledPoint": "Точка без заглавие",
+  "meetings.editor.moveUp": "Нагоре",
+  "meetings.editor.moveDown": "Надолу",
+  "meetings.editor.reference": "Стенограма за справка",
+  "meetings.editor.leaveConfirm": "Да излезем ли без запазване? Промените ще се загубят.",
+  "meetings.editor.removeTask": "Премахни задачата",
+  "meetings.new.where": "1. Откъде е срещата?",
+  "meetings.new.detailsStep": "2. Данни за срещата",
+  "meetings.new.card.upload": "Качете запис",
+  "meetings.new.card.uploadText": "Аудио или видео файл, до {size}",
+  "meetings.new.card.record": "Запишете тук",
+  "meetings.new.card.recordText": "С микрофона на това устройство",
+  "meetings.new.card.transcript": "Добавете стенограма",
+  "meetings.new.card.transcriptText": "Експорт от Teams, Zoom или Meet, или поставен текст",
+  "meetings.new.card.invite": "Поканете протоколчика",
+  "meetings.new.card.inviteText": "Влиза в Zoom, Teams или Meet среща на живо",
+  "meetings.newButton": "＋ Нова среща",
+  "meetings.filter.label": "Покажи",
+  "meetings.filter.all": "Всички",
+  "meetings.filter.attention": "Изисква внимание",
+  "meetings.filter.approved": "Утвърдени",
+  "meetings.search": "Търсене в срещите",
+  "meetings.col.meeting": "Среща",
+  "meetings.col.date": "Дата",
+  "meetings.col.source": "Източник",
+  "meetings.col.length": "Продължителност",
+  "meetings.col.protocol": "Протокол",
+  "meetings.noMatch": "Няма срещи, които да отговарят.",
+  "meetings.badge.questions": "въпроси: {n}",
   "nav.assistants": "Асистенти",
   "nav.inbox": "Входящи",
   "nav.admin": "Администрация",
@@ -1160,6 +1242,23 @@ export function translateMaybe(lang: Lang, key: string, fallback: string): strin
 
 export const localeOf = (lang: Lang) => (lang === "bg" ? "bg-BG" : "en-GB");
 
+const pad = (n: number) => String(n).padStart(2, "0");
+const parse = (iso?: string | null): Date | null => {
+  const d = iso ? new Date(iso) : null;
+  return d && !Number.isNaN(d.getTime()) ? d : null;
+};
+const day = (d: Date) => `${pad(d.getDate())}.${pad(d.getMonth() + 1)}.${d.getFullYear()}`;
+/** A date as the company writes it in every language: "04.12.2026" (local time). */
+export const formatDate = (iso?: string | null): string => {
+  const d = parse(iso);
+  return d ? day(d) : "—";
+};
+/** A date and time: "04.12.2026, 09:05" (local time). */
+export const formatDateTime = (iso?: string | null): string => {
+  const d = parse(iso);
+  return d ? `${day(d)}, ${pad(d.getHours())}:${pad(d.getMinutes())}` : "—";
+};
+
 const STORAGE_KEY = "platform.lang";
 
 interface I18n {
@@ -1168,7 +1267,7 @@ interface I18n {
   t: Translate;
   /** Translates a key built at runtime, with a fallback when it doesn't exist. */
   tm: (key: string, fallback: string) => string;
-  /** Short date and time in the UI language. */
+  /** Date and time, "04.12.2026, 09:05", in every language. */
   when: (iso?: string | null) => string;
 }
 
@@ -1177,7 +1276,7 @@ const I18nContext = createContext<I18n>({
   setLang: () => {},
   t: (k, v) => translate("en", k, v),
   tm: (k, f) => translateMaybe("en", k, f),
-  when: (iso) => (iso ? new Date(iso).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "—"),
+  when: formatDateTime,
 });
 
 /** UI language: the saved choice, otherwise the browser's language (Bulgarian or English). */
@@ -1210,7 +1309,7 @@ export function I18nProvider({ children }: { children: ReactNode }) {
       setLang,
       t: (k, v) => translate(lang, k, v),
       tm: (k, f) => translateMaybe(lang, k, f),
-      when: (iso) => (iso ? new Date(iso).toLocaleString(localeOf(lang), { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "—"),
+      when: formatDateTime,
     }),
     [lang, setLang],
   );

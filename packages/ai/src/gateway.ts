@@ -29,11 +29,11 @@ export interface GenerateResult {
   steps?: number;
 }
 
-/** Removes model reasoning traces (e.g. Qwen3 <think> blocks); they are never shown or stored. */
+/** Removes model reasoning traces (Qwen3 <think>, Gemma <thought> blocks); they are never shown or stored. */
 export function stripReasoning(text: string): string {
   return text
-    .replace(/<think>[\s\S]*?<\/think>/gi, "")
-    .replace(/^[\s\S]*?<\/think>/i, "")
+    .replaceAll(/<(think|thought)>[\s\S]*?<\/\1>/gi, "")
+    .replace(/^[\s\S]*?<\/(think|thought)>/i, "")
     .trim();
 }
 

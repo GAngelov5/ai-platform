@@ -3,6 +3,7 @@
  * (PGlite), fixture knowledge adapter and the deterministic FAKE model.
  */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { MeetingViewSchema } from "@platform/contracts";
 import type { INestApplication } from "@nestjs/common";
 import { fileURLToPath } from "node:url";
 import { FakeModelGateway } from "@platform/ai";
@@ -1094,7 +1095,7 @@ describe("meeting notetaker (Vexa)", () => {
           },
         ],
         tasks: [
-          { number: 1, task: "Изпрати офертата", owner: "Maria", deadline: "04.12.2026", point: 1, origin: "от срещата", at: "00:00:09" },
+          { number: 1, task: "Изпрати офертата", owner: "Maria", deadline: "4.12.2026 г.", point: 1, origin: "от срещата", at: "00:00:09" },
           { number: 2, task: "Насрочи среща", owner: "—", deadline: "—", point: 7, origin: "от срещата" },
         ],
         questions: [{ point: "1", question: "Кой одобрява бюджета?" }],
@@ -1103,7 +1104,8 @@ describe("meeting notetaker (Vexa)", () => {
     vexa.status = "active";
     vexa.segments = [];
     const invited = await alice.req("POST", "/api/meetings", { meetingUrl: "https://zoom.us/j/85550001111", language: "bg" });
-    expect(invited.json).toMatchObject({ protocolStatus: "none", hasRecording: false, approvedAt: null });
+    // No meeting type yet: the list falls back to the link; nothing to answer.
+    expect(invited.json).toMatchObject({ protocolStatus: "none", hasRecording: false, approvedAt: null, title: null, openQuestions: 0 });
     vexa.segments = [
       { segment_id: "a1", speaker: "Galin", text: "Добро утро.", start: 1, end: 2, completed: true },
       { segment_id: "a2", speaker: "Maria", text: "Аз ще изпратя офертата в петък.", start: 9, end: 12, completed: true },
@@ -1125,7 +1127,7 @@ describe("meeting notetaker (Vexa)", () => {
     expect(done.json.segments.map((s: { text: string }) => s.text)).toEqual(["Добро утро.", "Аз ще изпратя офертата в петък."]);
     expect(done.json.meeting.protocolStatus).toBe("ready");
     const protocol = done.json.protocol;
-    expect(protocol).toMatchObject({ meetingType: "Търговска среща", date: "30.11.2026 г.", participants: ["Galin", "Maria"], editedAt: null });
+    expect(protocol).toMatchObject({ meetingType: "Търговска среща", date: "30.11.2026", participants: ["Galin", "Maria"], editedAt: null });
     // Labels become codes; an unknown label is dropped; a time nobody spoke at is kept without a time.
     expect(protocol.points[0].items).toEqual([
       { id: expect.any(String), label: "decision", text: "Офертата тръгва тази седмица.", at: 1 },
@@ -1137,6 +1139,9 @@ describe("meeting notetaker (Vexa)", () => {
       { id: expect.any(String), task: "Насрочи среща", owner: "", deadline: "", point: 0, origin: "от срещата", at: null, done: false },
     ]);
     expect(protocol.questions).toEqual([{ id: expect.any(String), point: "1", question: "Кой одобрява бюджета?", status: "open" }]);
+    // The list says how many questions wait for an answer, without loading the protocol.
+    const listed = async () => MeetingViewSchema.array().parse((await alice.req("GET", "/api/meetings")).json).find((m) => m.id === invited.json.id);
+    expect(await listed()).toMatchObject({ title: null, openQuestions: 1 });
     const call = summaryModel.calls.at(-1)!;
     expect(call.system).toContain("Ти си опитен протоколчик");
     expect(call.content).toContain("Дневен ред (от поканата):\n1. Оферта");
@@ -1158,6 +1163,11 @@ describe("meeting notetaker (Vexa)", () => {
     expect(edited.status).toBe(200);
     expect(edited.json.protocol.tasks).toEqual(corrected.tasks);
     expect(edited.json.protocol.editedAt).toEqual(expect.any(String));
+    expect(edited.json.meeting.openQuestions).toBe(0);
+    // The meeting type from the details is the meeting's title in the list.
+    const typed = await alice.req("PATCH", `/api/meetings/${invited.json.id}`, { details: { ...withDetails.json.details, meetingType: "Оперативка" } });
+    expect(typed.json.meeting.title).toBe("Оперативка");
+    expect((await listed())?.title).toBe("Оперативка");
     expect(edited.json.protocol.generatedAt).toBe(protocol.generatedAt);
     const twice = { ...corrected, tasks: [corrected.tasks[0], corrected.tasks[0]] };
     expect((await alice.req("PATCH", `/api/meetings/${invited.json.id}/protocol`, { protocol: twice })).json.error).toBe("meeting_invalid_protocol");
@@ -1168,7 +1178,7 @@ describe("meeting notetaker (Vexa)", () => {
 
     const md = await alice.req("GET", `/api/meetings/${invited.json.id}/transcript.md?lang=bg`);
     expect(md.text).toContain("# ПРОТОКОЛ");
-    expect(md.text).toContain("от Търговска среща, 30.11.2026 г., 10:00 ч.");
+    expect(md.text).toContain("от Търговска среща, 30.11.2026, 10:00 ч.");
     expect(md.text).toContain("## 1. Оферта");
     expect(md.text).toContain("- **РЕШЕНИЕ:** Офертата тръгва тази седмица. _(00:00:01)_");
     expect(md.text).toContain("## 2. Отчитане изпълнението на задачите");
