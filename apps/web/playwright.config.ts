@@ -4,12 +4,13 @@ import { defineConfig, devices } from "@playwright/test";
  * End-to-end tests of the web app against a real API: `pnpm --filter @platform/web e2e`.
  * The API runs on in-memory PostgreSQL with local fakes of the notetaker and the transcriber
  * (apps/api/test/e2e-server.ts), so nothing else needs to be installed or running.
- * Every test is recorded (video, screenshots, slowed down) so a person can follow it.
+ * E2E_RECORD=1 records every test on video, slowed down so a person can follow it.
  */
 const API_PORT = Number(process.env.E2E_API_PORT ?? 4731);
 const WEB_PORT = Number(process.env.E2E_WEB_PORT ?? 3731);
 const WEB = `http://localhost:${WEB_PORT}`;
 const OUT = "../../.harness/playwright";
+const RECORD = process.env.E2E_RECORD === "1";
 
 export default defineConfig({
   testDir: "e2e",
@@ -24,10 +25,10 @@ export default defineConfig({
     baseURL: WEB,
     locale: "en-US",
     viewport: { width: 1440, height: 900 },
-    video: { mode: "on", size: { width: 1440, height: 900 } },
-    screenshot: "on",
+    video: { mode: RECORD ? "on" : "off", size: { width: 1440, height: 900 } },
+    screenshot: RECORD ? "on" : "only-on-failure",
     trace: "retain-on-failure",
-    launchOptions: { slowMo: 600 },
+    launchOptions: { slowMo: RECORD ? 600 : 0 },
     actionTimeout: 20_000,
     navigationTimeout: 60_000,
   },

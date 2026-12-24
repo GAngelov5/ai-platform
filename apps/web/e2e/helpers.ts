@@ -9,8 +9,10 @@ export const TRANSCRIPT = [
   "[00:00:31] Maria: Last point: the trade fair in March. Petar books the stand.",
 ].join("\n");
 
-/** A pause on a result worth seeing in the video. */
-export const look = (page: Page, ms = 1000) => page.waitForTimeout(ms);
+/** A pause on a result worth seeing in the video; nothing when not recording (E2E_RECORD=1). */
+export const look = async (page: Page, ms = 1000) => {
+  if (process.env.E2E_RECORD === "1") await page.waitForTimeout(ms);
+};
 
 const csrfOf = async (page: Page) => (await page.context().cookies()).find((c) => c.name === "platform_csrf")?.value ?? "";
 
