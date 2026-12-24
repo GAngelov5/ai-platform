@@ -66,7 +66,7 @@ export default function MeetingPage() {
             </Link>
           </div>
         ) : detail ? (
-          <MeetingBody key={detail.meeting.id} detail={detail} follow={follow} logo={!!config?.meetingProtocolLogo} />
+          <MeetingBody key={detail.meeting.id} detail={detail} follow={follow} logo={!!config?.meetingProtocolLogo} letterhead={!!config?.meetingProtocolLetterhead} />
         ) : (
           <p className="text-muted">{unreachable ? t("meetings.unavailable") : t("common.loading")}</p>
         )}
@@ -75,7 +75,7 @@ export default function MeetingPage() {
   );
 }
 
-function MeetingBody({ detail, follow, logo }: { detail: MeetingDetail; follow: Follow; logo: boolean }) {
+function MeetingBody({ detail, follow, logo, letterhead }: { detail: MeetingDetail; follow: Follow; logo: boolean; letterhead: boolean }) {
   const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
@@ -152,18 +152,21 @@ function MeetingBody({ detail, follow, logo }: { detail: MeetingDetail; follow: 
         }),
     });
   }
-  menu.push({
-    key: "delete",
-    label: t("meetings.delete.button"),
-    danger: true,
-    disabled: busy,
-    onSelect: () =>
-      void run(async () => {
-        if (!window.confirm(t("meetings.delete.confirm"))) return;
-        await deleteMeeting(meeting.id);
-        router.push("/meetings");
-      }),
-  });
+  // An approved protocol is final: it can't be deleted either.
+  if (!locked) {
+    menu.push({
+      key: "delete",
+      label: t("meetings.delete.button"),
+      danger: true,
+      disabled: busy,
+      onSelect: () =>
+        void run(async () => {
+          if (!window.confirm(t("meetings.delete.confirm"))) return;
+          await deleteMeeting(meeting.id);
+          router.push("/meetings");
+        }),
+    });
+  }
 
   const panel = (inDrawer: boolean) => (
     <TranscriptPanel key={meeting.id} detail={detail} meeting={meeting} focus={inDrawer ? focus : undefined} actions={false} errorText={errorText} onDetail={onDetail} onMeeting={onMeeting} onDeleted={() => router.push("/meetings")} />
@@ -180,6 +183,12 @@ function MeetingBody({ detail, follow, logo }: { detail: MeetingDetail; follow: 
               {meeting.status === "active" && <span className="size-2 animate-pulse rounded-full bg-live" aria-hidden />}
               {statusText(t, meeting)}
             </span>
+            {meeting.version > 1 && <span>{t("meetings.version", { n: meeting.version })}</span>}
+            {meeting.previousVersionId && (
+              <Link href={`/meetings/${meeting.previousVersionId}`} className="text-brand underline">
+                {t("meetings.previousVersion", { n: meeting.version - 1 })}
+              </Link>
+            )}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -215,12 +224,24 @@ function MeetingBody({ detail, follow, logo }: { detail: MeetingDetail; follow: 
       {protocol ? (
         <>
           <MeetingProgress meeting={meeting} unreachable={unreachable} compact />
+          {meeting.approvedAt !== null && (
+            <div role="note" className="mt-4 flex flex-wrap items-center gap-3 rounded-xl border border-brand bg-brand-soft px-4 py-3 print:hidden">
+              <p className="m-0 min-w-0 flex-1 text-sm text-ink">
+                {meeting.approvedByName
+                  ? t("meetings.protocol.lockedBanner", { when: when(meeting.approvedAt), name: meeting.approvedByName })
+                  : t("meetings.protocol.lockedBannerNoName", { when: when(meeting.approvedAt) })}
+              </p>
+              <button type="button" disabled={actions.busy} onClick={() => void actions.newVersion()} title={t("meetings.protocol.newVersionHint")} className={buttonClass}>
+                {t("meetings.protocol.newVersion")}
+              </button>
+            </div>
+          )}
           <div className="mt-4 flex flex-wrap items-start gap-5">
             <div className="min-w-0 flex-[999_1_640px]">
-              <ProtocolDocument detail={detail} protocol={protocol} logo={logo} showLabels={showLabels} busy={actions.busy} onJump={jump} onTaskDone={(taskId, done) => void actions.setTaskDone(taskId, done)} />
+              <ProtocolDocument detail={detail} protocol={protocol} logo={logo} letterhead={letterhead} showLabels={showLabels} busy={actions.busy} onJump={jump} onTaskDone={(taskId, done) => void actions.setTaskDone(taskId, done)} />
             </div>
             <div className="min-w-0 flex-[1_1_300px]">
-              <ProtocolSidebar detail={detail} protocol={protocol} actions={actions} saved={actions.saved || justSaved} showLabels={showLabels} onShowLabels={setShowLabels} onDetail={onDetail} errorText={errorText} />
+              <ProtocolSidebar detail={detail} protocol={protocol} actions={actions} saved={actions.saved || justSaved} showLabels={showLabels} onShowLabels={setShowLabels} />
             </div>
           </div>
           {drawerOpen && (
@@ -285,6 +306,8 @@ function ProtocolState({
         </button>
       )}
       {actions.error && <p className="m-0 text-sm text-danger">{actions.error}</p>}
+      <p className="m-0 text-[13px] text-muted">{t("meetings.details.beforeWriting")}</p>
+      <h2 className="m-0 mt-1 text-[14px] font-bold">{t("meetings.details.title")}</h2>
       <MeetingDetailsBox key={meeting.id} meeting={meeting} details={details} onDetail={onDetail} errorText={errorText} className={`${sideBox} self-stretch`} />
     </div>
   );

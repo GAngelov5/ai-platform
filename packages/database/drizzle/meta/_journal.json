@@ -85,6 +85,13 @@
       "when": 1796419650002,
       "tag": "0011_meeting_protocols",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1797683981738,
+      "tag": "0012_meeting_versions",
+      "breakpoints": true
     }
   ]
 }

@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import { PROTOCOL_LABELS, type MeetingDetail, type MeetingProtocol, type MeetingView } from "@platform/contracts";
 import { useT } from "@platform/ui";
-import { bodyOf, docWords, saveProtocol, type ProtocolBody, type ProtocolPointBody, type ProtocolTaskBody } from "./protocol";
+import { bodyOf, docWords, saveProtocol, tasksOf, TIME_KEYS, type ProtocolBody, type ProtocolPointBody, type ProtocolTaskBody } from "./protocol";
 import { movePoint, removePoint } from "./protocolEdits";
 import { TranscriptPanel } from "./TranscriptPanel";
 import { buttonClass, clock, dangerClass, inputClass, newId, primaryClass, textareaClass } from "./ui";
@@ -16,6 +16,9 @@ const sectionTitle = "m-0 mb-3 text-[12px] font-bold tracking-wide text-muted up
 const labelOf = (value: string) => PROTOCOL_LABELS.find((l) => l === value) ?? "info";
 const outlineButton = "w-full min-w-0 cursor-pointer truncate rounded-lg border-0 bg-transparent px-2 py-1.5 text-left text-[13px] text-ink-2 hover:bg-panel hover:text-ink";
 const moveButton = "flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-md border border-line bg-surface text-[12px] text-ink-2 hover:bg-panel disabled:cursor-default disabled:opacity-40";
+
+/** A task always shows at least one owner field, empty when nobody was named. */
+const ownersOf = (task: ProtocolTaskBody) => (task.owners.length ? task.owners : [""]);
 
 /** Brings a part of the form into view and puts the cursor in its first field. */
 const reveal = (elementId: string) => {
@@ -155,7 +158,7 @@ export function ProtocolEditor({
             ))}
           </ol>
           <button type="button" onClick={() => reveal("editor-tasks")} className={outlineButton}>
-            {t("meetings.editor.tasks")} · {p.tasks.length}
+            {t("meetings.editor.tasks")} · {tasksOf(p).length}
           </button>
           <button type="button" onClick={() => set({ points: [...p.points, { id: newId(), title: "", summary: "", items: [] }] })} className={`${buttonClass} mt-2`}>
             {t("meetings.protocol.addPoint")}
@@ -181,6 +184,14 @@ export function ProtocolEditor({
                 <input value={p.time} onChange={(e) => set({ time: e.target.value })} className={inputClass} />
               </label>
             </div>
+            <div className="mt-3 grid grid-cols-3 gap-3">
+              {TIME_KEYS.map((k) => (
+                <label key={k} className={fieldLabel}>
+                  {D.times[k]}
+                  <input value={p.times[k]} onChange={(e) => set({ times: { ...p.times, [k]: e.target.value } })} className={inputClass} />
+                </label>
+              ))}
+            </div>
             <label className={`${fieldLabel} mt-3`}>
               <span>
                 {t("meetings.details.participants")} <span className="font-normal text-muted">{t("meetings.editor.participantsHint")}</span>
@@ -200,7 +211,7 @@ export function ProtocolEditor({
               </div>
               <label className={`${fieldLabel} mt-3`}>
                 {t("meetings.protocol.summary")}
-                <textarea rows={3} value={pt.summary} onChange={(e) => setPoint(pt.id, { summary: e.target.value })} className={textareaClass} />
+                <textarea rows={Math.min(12, Math.max(3, pt.summary.split("\n").length + 1))} value={pt.summary} onChange={(e) => setPoint(pt.id, { summary: e.target.value })} className={textareaClass} />
               </label>
               <div className="mt-3 flex flex-col gap-2" role="group" aria-label={t("meetings.editor.items")}>
                 {pt.items.map((it) => (
@@ -211,7 +222,8 @@ export function ProtocolEditor({
                       onChange={(e) => setPoint(pt.id, { items: pt.items.map((x) => (x.id === it.id ? { ...x, label: labelOf(e.target.value) } : x)) })}
                       className="min-h-9 rounded-lg border border-line-strong bg-canvas px-1.5 text-[13px]"
                     >
-                      {PROTOCOL_LABELS.map((l) => (
+                      {/* Tasks go in the table; an older protocol's task line can still be relabelled or removed. */}
+                      {PROTOCOL_LABELS.filter((l) => l !== "task" || it.label === "task").map((l) => (
                         <option key={l} value={l}>
                           {D.labels[l]}
                         </option>
@@ -261,7 +273,7 @@ export function ProtocolEditor({
                   </tr>
                 </thead>
                 <tbody>
-                  {p.tasks.map((task, i) => (
+                  {tasksOf(p).map((task, i) => (
                     <tr key={task.id} className="align-top">
                       <td className="px-1 py-1.5 text-muted">{i + 1}</td>
                       <td className="min-w-[240px] px-1 py-1">
@@ -271,7 +283,33 @@ export function ProtocolEditor({
                         </div>
                       </td>
                       <td className="min-w-[140px] px-1 py-1">
-                        <input aria-label={D.columns[2]} value={task.owner} onChange={(e) => setTask(task.id, { owner: e.target.value })} className={inputClass} />
+                        <div className="flex flex-col gap-1">
+                          {ownersOf(task).map((owner, j) => (
+                            // Owners are plain names without an id; their place in the list is what people edit.
+                            <div key={j} className="flex gap-1">
+                              <input
+                                aria-label={D.columns[2]}
+                                value={owner}
+                                onChange={(e) => setTask(task.id, { owners: ownersOf(task).map((x, k) => (k === j ? e.target.value : x)) })}
+                                className={inputClass}
+                              />
+                              {task.owners.length > 1 && (
+                                <button
+                                  type="button"
+                                  onClick={() => setTask(task.id, { owners: task.owners.filter((_, k) => k !== j) })}
+                                  className={dangerClass}
+                                  title={t("meetings.protocol.removeOwner")}
+                                  aria-label={t("meetings.protocol.removeOwner")}
+                                >
+                                  ✕
+                                </button>
+                              )}
+                            </div>
+                          ))}
+                          <button type="button" onClick={() => setTask(task.id, { owners: [...ownersOf(task), ""] })} className="cursor-pointer self-start border-0 bg-transparent p-0 text-[12px] text-brand underline">
+                            {t("meetings.protocol.addOwner")}
+                          </button>
+                        </div>
                       </td>
                       <td className="min-w-[120px] px-1 py-1">
                         <input aria-label={D.columns[3]} value={task.deadline} onChange={(e) => setTask(task.id, { deadline: e.target.value })} className={inputClass} />
@@ -291,7 +329,7 @@ export function ProtocolEditor({
             </div>
             <button
               type="button"
-              onClick={() => set({ tasks: [...p.tasks, { id: newId(), task: "", owner: "", deadline: "", point: 0, origin: t("meetings.protocol.addedByHand"), at: null, done: false }] })}
+              onClick={() => set({ tasks: [...p.tasks, { id: newId(), kind: "task", task: "", owners: [], deadline: "", point: 0, origin: t("meetings.protocol.addedByHand"), at: null, done: false }] })}
               className={`${buttonClass} mt-2`}
             >
               {t("meetings.protocol.addTask")}

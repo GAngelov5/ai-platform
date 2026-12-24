@@ -325,6 +325,9 @@ importers:
       docx:
         specifier: 9.9.0
         version: 9.9.0
+      mammoth:
+        specifier: 1.13.0
+        version: 1.13.0
       openid-client:
         specifier: ^6.8.8
         version: 6.8.8

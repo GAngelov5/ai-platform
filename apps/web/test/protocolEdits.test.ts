@@ -5,7 +5,7 @@ import type { ProtocolBody } from "../app/meetings/protocol.ts";
 import { movePoint, removePoint } from "../app/meetings/protocolEdits.ts";
 
 const point = (id: string) => ({ id, title: id, summary: "", items: [] });
-const task = (id: string, n: number) => ({ id, task: id, owner: "", deadline: "", point: n, origin: "", at: null, done: false });
+const task = (id: string, n: number) => ({ id, kind: "task" as const, task: id, owners: [], deadline: "", point: n, origin: "", at: null, done: false });
 const question = (id: string, n: string) => ({ id, point: n, question: id, status: "open" as const });
 
 const body = (): ProtocolBody => ({
@@ -13,6 +13,7 @@ const body = (): ProtocolBody => ({
   date: "",
   time: "",
   participants: [],
+  times: { start: "", break: "", end: "" },
   points: [point("a"), point("b"), point("c")],
   tasks: [task("t0", 0), task("t1", 1), task("t2", 2), task("t3", 3)],
   questions: [question("q1", "1"), question("q3", "3"), question("qx", "Бюджет")],

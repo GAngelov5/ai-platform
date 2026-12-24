@@ -42,6 +42,9 @@ test.describe("Bulgarian UI (AC13)", () => {
 });
 
 test.describe("feature flags (AC14)", () => {
+  // A flags request may still be on its way when a test ends.
+  test.afterEach(({ page }) => page.unrouteAll({ behavior: "wait" }));
+
   test("without the notetaker, the invite button and card are hidden", async ({ page }) => {
     await withFlags(page, { meetingBotEnabled: false });
     await signIn(page, "alice");

@@ -23,7 +23,7 @@ test.describe("/meetings/[id]: the meeting page", () => {
     await look(page, 2000);
   });
 
-  test("light actions work in place: task done, resolve / reopen / dismiss a question, approve, unlock, details, Word (AC5)", async ({ page }) => {
+  test("light actions work in place: task done, resolve / reopen / dismiss a question, details, Word, approve for good (AC5)", async ({ page }) => {
     await signIn(page, "alice");
     const title = unique("Light actions");
     const id = await addMeeting(page, title);
@@ -55,14 +55,17 @@ test.describe("/meetings/[id]: the meeting page", () => {
     await expect(questions).toContainText("Dismissed");
     await look(page);
 
-    // Edit the details in place.
-    const details = page.locator("details", { hasText: "Meeting details" }).first();
-    await details.locator("summary").click();
+    // Edit the details on their page, then come back.
+    await page.getByRole("link", { name: "Edit details" }).click();
+    await expect(page).toHaveURL(new RegExp(`/meetings/${id}/details$`));
+    const details = page.getByRole("region", { name: "Meeting details" });
     await details.getByLabel("Notes for the model").fill("Budget owner is the CFO.");
     await details.getByRole("button", { name: "Save details" }).click();
     await expect(details.getByText(/saved/i)).toBeVisible();
     await look(page);
     expect((await api(page, "GET", `/api/meetings/${id}`)).details.notes).toBe("Budget owner is the CFO.");
+    await page.getByRole("link", { name: "Back to the meeting" }).click();
+    await expect(doc).toBeVisible();
 
     // Download Word.
     const download = page.waitForEvent("download");
@@ -70,16 +73,16 @@ test.describe("/meetings/[id]: the meeting page", () => {
     const file = await download;
     expect(file.suggestedFilename()).toMatch(/\.docx$/);
 
-    // Approve; the protocol locks (no Edit protocol, no checkboxes), then Unlock.
+    // Approve; the protocol locks (no Edit protocol, no checkboxes) and can't be unlocked or deleted.
+    page.once("dialog", (d) => void d.accept());
     await page.getByRole("button", { name: "Approve and sign" }).click();
     await expect(page.getByText(/✓ Approved .* · locked/)).toBeVisible();
     await expect(page.getByRole("link", { name: "Edit protocol" })).toHaveCount(0);
     await expect(doc.getByRole("checkbox")).toHaveCount(0);
     await look(page, 1500);
-    await page.getByRole("button", { name: "Unlock for changes" }).click();
-    await expect(page.getByRole("button", { name: "Approve and sign" })).toBeVisible();
-    await expect(page.getByRole("link", { name: "Edit protocol" }).first()).toBeVisible();
-    await look(page, 1500);
+    await expect(page.getByRole("note")).toContainText("The protocol is final");
+    await expect(page.getByRole("button", { name: "Unlock for changes" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "More actions" })).toHaveCount(0);
   });
 
   test("printing shows only the protocol document (AC11)", async ({ page }, testInfo) => {
@@ -105,7 +108,9 @@ test.describe("/meetings/[id]: the meeting page", () => {
     // No time stamps or labels in print.
     await expect(page.getByRole("button", { name: /^Hear it at/ }).first()).toBeHidden();
     await page.screenshot({ path: testInfo.outputPath("print-preview.png"), fullPage: true });
-    await page.pdf({ path: testInfo.outputPath("protocol-print.pdf"), format: "A4" });
+    const pdf = await page.pdf({ path: testInfo.outputPath("protocol-print.pdf"), preferCSSPageSize: true });
+    // A short protocol is one page: nothing after it opens a blank one.
+    expect(pdf.toString("latin1").match(/\/Type\s*\/Page\b/g)).toHaveLength(1);
     await look(page, 1500);
   });
 });

@@ -15,6 +15,7 @@ import {
   uniqueIndex,
   doublePrecision,
   uuid,
+  type AnyPgColumn,
 } from "drizzle-orm/pg-core";
 
 const ts = (name: string) => timestamp(name, { withTimezone: true, mode: "date" });
@@ -563,12 +564,16 @@ export const meetingCaptures = pgTable(
     speakerNames: jsonb("speaker_names").$type<Record<string, string>>(),
     /** The protocol in the company's format, as written by the model and corrected by people. */
     protocol: jsonb("protocol").$type<MeetingProtocol>(),
-    /** Approved: the protocol is locked against changes until someone unlocks it. */
+    /** Approved (signed): the protocol is final; it is changed only through a new version. */
     approvedAt: ts("approved_at"),
     approvedBy: text("approved_by"),
     /** The kept recording's file name in the recordings folder; null when none is kept. */
     recordingFile: text("recording_file"),
     durationSeconds: doublePrecision("duration_seconds"),
+    /** 1 for a meeting's first protocol; a new version of an approved protocol is n+1. */
+    version: integer("version").notNull().default(1),
+    /** The approved version this one replaces; null for a first version. */
+    previousVersionId: uuid("previous_version_id").references((): AnyPgColumn => meetingCaptures.id, { onDelete: "set null" }),
   },
   (t) => [index("meeting_captures_owner_idx").on(t.customerId, t.principalId, t.createdAt)],
 );

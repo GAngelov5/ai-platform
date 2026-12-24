@@ -135,6 +135,8 @@ const EnvSchema = z.object({
   MEETING_RECORDINGS_DIR: z.string().min(1).optional(),
   /** A PNG or JPEG printed at the top of every protocol (the company's logo). */
   MEETING_PROTOCOL_LOGO: z.string().min(1).optional(),
+  /** A PNG or JPEG letterhead (logo, address, contacts) across the top of every page of a protocol, instead of the logo. */
+  MEETING_PROTOCOL_LETTERHEAD: z.string().min(1).optional(),
   /** Prefilled on a new meeting: its type ("Търговска среща") and who approves the protocol (Утвърдил). */
   MEETING_DEFAULT_TYPE: z.string().max(200).default(""),
   MEETING_DEFAULT_APPROVER: z.string().max(200).default(""),
@@ -210,6 +212,8 @@ export interface PlatformConfig {
     recordingsDir?: string;
     /** The company logo printed on protocols (a PNG or JPEG file). */
     protocolLogo?: string;
+    /** The company letterhead across the top of every page of a protocol (a PNG or JPEG file). */
+    protocolLetterhead?: string;
     defaults: { meetingType: string; approver: string };
     vexa?: { vexaUrl: string; apiKey: string; meet?: { vexaUrl: string; apiKey: string } };
     transcriber?: { url: string; apiKey: string; maxUploadBytes: number };
@@ -394,7 +398,7 @@ export function loadPlatformConfig(
     problems.push("VEXA_API_URL must use https unless it is on the private network");
   }
   if (!!e.TRANSCRIBER_API_URL !== !!e.TRANSCRIBER_API_KEY) problems.push("set both TRANSCRIBER_API_URL and TRANSCRIBER_API_KEY, or neither");
-  for (const [name, v] of [["MEETING_RECORDINGS_DIR", e.MEETING_RECORDINGS_DIR], ["MEETING_PROTOCOL_LOGO", e.MEETING_PROTOCOL_LOGO]] as const) {
+  for (const [name, v] of [["MEETING_RECORDINGS_DIR", e.MEETING_RECORDINGS_DIR], ["MEETING_PROTOCOL_LOGO", e.MEETING_PROTOCOL_LOGO], ["MEETING_PROTOCOL_LETTERHEAD", e.MEETING_PROTOCOL_LETTERHEAD]] as const) {
     if (v && !/^([A-Za-z]:)?[\\/]/.test(v)) problems.push(`${name} must be an absolute path`);
   }
   if (prod && e.TRANSCRIBER_API_URL && new URL(e.TRANSCRIBER_API_URL).protocol !== "https:" && !isLocalHostname(new URL(e.TRANSCRIBER_API_URL).hostname)) {
@@ -530,6 +534,7 @@ export function loadPlatformConfig(
             botName: e.MEETING_BOT_NAME,
             recordingsDir: e.MEETING_RECORDINGS_DIR,
             protocolLogo: e.MEETING_PROTOCOL_LOGO,
+            protocolLetterhead: e.MEETING_PROTOCOL_LETTERHEAD,
             defaults: { meetingType: e.MEETING_DEFAULT_TYPE.trim(), approver: e.MEETING_DEFAULT_APPROVER.trim() },
             vexa: e.VEXA_API_URL && e.VEXA_API_KEY
               ? {

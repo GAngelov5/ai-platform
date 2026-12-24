@@ -3,10 +3,10 @@
  * (PGlite), fixture knowledge adapter and the deterministic FAKE model.
  */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { MeetingViewSchema } from "@platform/contracts";
 import type { INestApplication } from "@nestjs/common";
 import { fileURLToPath } from "node:url";
-import { FakeModelGateway } from "@platform/ai";
+import { FakeModelGateway, type GenerateRequest, type GenerateResult, type ModelGateway } from "@platform/ai";
+import { MeetingDetailsSchema, MeetingProtocolSchema, MeetingViewSchema } from "@platform/contracts";
 import { createRepositories, type Database } from "@platform/database";
 import { createTestDatabase } from "@platform/database/testing";
 import { loadPlatformConfig, SecretSealer } from "@platform/security";
@@ -21,6 +21,10 @@ import { join } from "node:path";
 import type { Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { buildDeps, createApiApp, createLogger, type PlatformDeps } from "../src/app.js";
+import { FIFTEEN_TOPICS, syntheticDoc, syntheticDocx } from "./agenda-fixtures.js";
+import { docxText } from "./docx-text.js";
+
+const EMPTY_MEETING_DETAILS = MeetingDetailsSchema.parse({});
 
 const CANARY = "FORBIDDEN-CANARY-7Q4X";
 const FIXTURES_ROOT = fileURLToPath(new URL("../../../fixtures", import.meta.url));
@@ -1073,7 +1077,7 @@ describe("meeting notetaker (Vexa)", () => {
     expect(JSON.stringify(audit)).not.toContain("SECRETPASS");
   });
 
-  it("writes the protocol once the meeting ends, ties its times to the transcript, and lets the owner correct, approve and unlock it", async () => {
+  it("writes the protocol once the meeting ends, ties its times to the transcript, and lets the owner correct and approve it for good", async () => {
     const alice = await new Client(n.base).login("alice");
     summaryModel.reply =
       "```json\n" +
@@ -1128,15 +1132,15 @@ describe("meeting notetaker (Vexa)", () => {
     expect(done.json.meeting.protocolStatus).toBe("ready");
     const protocol = done.json.protocol;
     expect(protocol).toMatchObject({ meetingType: "Търговска среща", date: "30.11.2026", participants: ["Galin", "Maria"], editedAt: null });
-    // Labels become codes; an unknown label is dropped; a time nobody spoke at is kept without a time.
-    expect(protocol.points[0].items).toEqual([
-      { id: expect.any(String), label: "decision", text: "Офертата тръгва тази седмица.", at: 1 },
-      { id: expect.any(String), label: "task", text: "Изпращане на офертата.", at: null },
-    ]);
-    // "—" means nobody said it; a point that doesn't exist becomes 0.
+    // Labels become codes; an unknown label is dropped; tasks leave the points for the table.
+    expect(protocol.points[0].items).toEqual([{ id: expect.any(String), label: "decision", text: "Офертата тръгва тази седмица.", at: 1 }]);
+    // "—" means nobody said it; a point that doesn't exist becomes 0; a time nobody spoke at is kept without a time;
+    // a task the model left in a point (and not in the table) becomes a row; decisions stay in their points;
+    // the table follows the points, rows from no point last.
     expect(protocol.tasks).toEqual([
-      { id: expect.any(String), task: "Изпрати офертата", owner: "Maria", deadline: "04.12.2026", point: 1, origin: "от срещата", at: 9, done: false },
-      { id: expect.any(String), task: "Насрочи среща", owner: "", deadline: "", point: 0, origin: "от срещата", at: null, done: false },
+      { id: expect.any(String), kind: "task", task: "Изпрати офертата", owners: ["Maria"], deadline: "04.12.2026", point: 1, origin: "от срещата", at: 9, done: false },
+      { id: expect.any(String), kind: "task", task: "Изпращане на офертата.", owners: [], deadline: "", point: 1, origin: "", at: null, done: false },
+      { id: expect.any(String), kind: "task", task: "Насрочи среща", owners: [], deadline: "", point: 0, origin: "от срещата", at: null, done: false },
     ]);
     expect(protocol.questions).toEqual([{ id: expect.any(String), point: "1", question: "Кой одобрява бюджета?", status: "open" }]);
     // The list says how many questions wait for an answer, without loading the protocol.
@@ -1156,7 +1160,7 @@ describe("meeting notetaker (Vexa)", () => {
       time: protocol.time,
       participants: protocol.participants,
       points: protocol.points,
-      tasks: [{ ...protocol.tasks[0], done: true }, { id: "manual1", task: "Подготви бюджета", owner: "Galin", deadline: "", point: 1, origin: "", at: null, done: false }],
+      tasks: [{ ...protocol.tasks[0], done: true }, { id: "manual1", kind: "task", task: "Подготви бюджета", owners: ["Galin"], deadline: "", point: 1, origin: "", at: null, done: false }],
       questions: [{ ...protocol.questions[0], status: "resolved" }],
     };
     const edited = await alice.req("PATCH", `/api/meetings/${invited.json.id}/protocol`, { protocol: corrected });
@@ -1190,16 +1194,6 @@ describe("meeting notetaker (Vexa)", () => {
     expect(docx.headers.get("content-type")).toContain("wordprocessingml");
     expect(docx.text.slice(0, 2)).toBe("PK");
 
-    // Approval locks the protocol, its details and speaker names; unlocking opens them again.
-    const approved = await alice.req("POST", `/api/meetings/${invited.json.id}/approve`);
-    expect(approved.status).toBe(200);
-    expect(approved.json.meeting.approvedAt).toEqual(expect.any(String));
-    expect((await alice.req("PATCH", `/api/meetings/${invited.json.id}/protocol`, { protocol: corrected })).json.error).toBe("meeting_protocol_locked");
-    expect((await alice.req("PATCH", `/api/meetings/${invited.json.id}`, { details: { notes: "x" } })).json.error).toBe("meeting_protocol_locked");
-    expect((await alice.req("POST", `/api/meetings/${invited.json.id}/protocol`)).json.error).toBe("meeting_protocol_locked");
-    const unlocked = await alice.req("POST", `/api/meetings/${invited.json.id}/unapprove`);
-    expect(unlocked.json.meeting.approvedAt).toBeNull();
-
     // Bob can't see or change it.
     const bob = await new Client(n.base).login("bob");
     expect((await bob.req("PATCH", `/api/meetings/${invited.json.id}/protocol`, { protocol: corrected })).status).toBe(404);
@@ -1225,18 +1219,51 @@ describe("meeting notetaker (Vexa)", () => {
     // The voice's name now goes to the model.
     expect(summaryModel.calls.at(-1)!.content).toContain("[00:00:09] Maria (Мария Петрова): Аз ще изпратя");
 
+    // Approval is final: every change is refused with who approved it and when, and there is no unlocking.
+    const approved = await alice.req("POST", `/api/meetings/${invited.json.id}/approve`);
+    expect(approved.status).toBe(200);
+    expect(approved.json.meeting).toMatchObject({ approvedAt: expect.any(String), approvedByName: "Alice Atlas (project member)" });
+    const refused = [
+      await alice.req("PATCH", `/api/meetings/${invited.json.id}/protocol`, { protocol: corrected }),
+      await alice.req("PATCH", `/api/meetings/${invited.json.id}`, { details: { notes: "x" } }),
+      await alice.req("POST", `/api/meetings/${invited.json.id}/protocol`),
+    ];
+    for (const r of refused) {
+      expect(r.status).toBe(409);
+      expect(r.json.error).toBe("meeting_protocol_locked");
+      expect(r.json.message).toMatch(/Alice Atlas \(project member\)/);
+      expect(r.json.message).toMatch(/\d{2}\.\d{2}\.\d{4}/);
+      expect(r.json.message).toMatch(/нова версия|new version/i);
+    }
+    expect((await alice.req("POST", `/api/meetings/${invited.json.id}/unapprove`)).status).toBe(404);
+    // The lock is part of every write, so a change read before the approval and written after it is refused.
+    const repos = createRepositories(db);
+    expect(await repos.meetings.updateDraft(invited.json.id, { protocol: null })).toBeUndefined();
+    expect(await repos.meetings.updateDraft(invited.json.id, { approvedBy: "bob" }, "ready")).toBeUndefined();
+    expect(await repos.meetings.deleteForOwner("cust_demo", "alice", invited.json.id)).toBe(false);
+    const unchanged = await alice.req("GET", `/api/meetings/${invited.json.id}`);
+    expect(unchanged.json.protocol).toEqual(approved.json.protocol);
+    expect(unchanged.json.meeting.approvedByName).toBe("Alice Atlas (project member)");
+    // An approved meeting can't be deleted; it stays with its transcript.
+    const kept = await alice.req("DELETE", `/api/meetings/${invited.json.id}`);
+    expect(kept.status).toBe(409);
+    expect(kept.json.error).toBe("meeting_protocol_locked");
+    const still = await alice.req("GET", `/api/meetings/${invited.json.id}`);
+    expect(still.status).toBe(200);
+    expect(still.json.segments.length).toBeGreaterThan(0);
+    // Downloads still work.
+    expect((await alice.req("GET", `/api/meetings/${invited.json.id}/protocol.docx`)).status).toBe(200);
+    expect((await alice.req("GET", `/api/meetings/${invited.json.id}/transcript.md`)).status).toBe(200);
+
     const audit = await n.deps.admin.audit("cust_demo", { action: "meeting." });
     const actionsLogged = audit.map((e: { action: string }) => e.action);
     expect(actionsLogged).toEqual(
-      expect.arrayContaining(["meeting.transcript.stored", "meeting.protocol.generated", "meeting.protocol.edited", "meeting.protocol.approved", "meeting.protocol.unapproved", "meeting.details.edited"]),
+      expect.arrayContaining(["meeting.transcript.stored", "meeting.protocol.generated", "meeting.protocol.edited", "meeting.protocol.approved", "meeting.details.edited"]),
     );
     // The audit log holds counts, never what was said or who was named.
     expect(JSON.stringify(audit)).not.toContain("офертата");
     expect(JSON.stringify(audit)).not.toContain("Мария");
 
-    // Deleting removes it.
-    expect((await alice.req("DELETE", `/api/meetings/${invited.json.id}`)).status).toBe(204);
-    expect((await alice.req("GET", `/api/meetings/${invited.json.id}`)).status).toBe(404);
   });
 
   it("writes no protocol when nothing was said", async () => {
@@ -1332,7 +1359,7 @@ describe("uploaded meeting recordings (transcriber)", () => {
     descriptor: { provider: "test", name: "scripted-summary" },
     reply: JSON.stringify({
       meeting_type: "Среща с клиента",
-      points: [{ number: 1, title: "Предложение", summary: "Обсъди се предложението за клиента.", items: [{ label: "ЗАДАЧА", text: "Подготовка на предложението.", at: "00:00:05" }] }],
+      points: [{ number: 1, title: "Предложение", summary: "Обсъди се предложението за клиента.", items: [{ label: "ЗАДАЧА", text: "Подготви предложението", at: "00:00:05" }] }],
       tasks: [{ number: 1, task: "Подготви предложението", owner: "Мария", deadline: "петък", point: 1, origin: "от срещата", at: "00:00:05" }],
       questions: [],
     }),
@@ -1461,7 +1488,10 @@ describe("uploaded meeting recordings (transcriber)", () => {
     expect(summaryModel.calls.at(-1)!.content).toContain("- Вид: Търговска среща");
     expect(summaryModel.calls.at(-1)!.system).toContain("НЕ пиши „Говорител N“");
     const after = await alice.req("GET", `/api/meetings/${up.json.id}`);
-    expect(after.json.protocol.tasks[0]).toMatchObject({ task: "Подготви предложението", owner: "Мария", deadline: "петък", at: 5 });
+    expect(after.json.protocol.tasks[0]).toMatchObject({ task: "Подготви предложението", owners: ["Мария"], deadline: "петък", at: 5 });
+    // The same task left in the point is not added twice, and the point keeps no task line.
+    expect(after.json.protocol.tasks).toHaveLength(1);
+    expect(after.json.protocol.points[0].items).toEqual([]);
     expect(tr.requests.filter((r) => r.path === `/v1/jobs/${jobId}`).at(-1)!.method).toBe("DELETE");
 
     const md = await alice.req("GET", `/api/meetings/${up.json.id}/transcript.md?lang=bg`);
@@ -1635,7 +1665,7 @@ describe("added meeting transcripts (no bot, no transcriber)", () => {
     expect(d.meeting.protocolStatus).toBe("ready");
     // No times to point back to.
     expect(d.protocol.points[0].items[0]).toMatchObject({ label: "decision", text: "Бюджетът се одобрява.", at: null });
-    expect(d.protocol.tasks[0]).toMatchObject({ owner: "Мария", at: null });
+    expect(d.protocol.tasks[0]).toMatchObject({ owners: ["Мария"], at: null });
     const call = protocolModel.calls.at(-1)!;
     expect(call.content).toContain("- Дата: 08.12.2026 г.");
     expect(d.details.approver).toBe("Търговски директор");
@@ -1667,5 +1697,327 @@ describe("added meeting transcripts (no bot, no transcriber)", () => {
     expect(empty.status).toBe(422);
     expect(empty.json.error).toBe("meeting_empty_transcript");
     expect((await add(alice, "а".repeat(1_100_000))).status).toBe(413);
+  });
+});
+
+const uploadAgenda = (c: Client, id: string, data: Uint8Array, name = "agenda.docx") =>
+  c.req("POST", `/api/meetings/${id}/agenda-file`, data, { "content-type": "application/octet-stream", "x-file-name": encodeURIComponent(name) });
+
+/** A scripted model: the protocol answer, or the agenda answer when it is asked to read an agenda. */
+class ScriptedMeetingModel implements ModelGateway {
+  readonly descriptor = { provider: "test", name: "scripted-agenda" };
+  protocol = JSON.stringify({ meeting_type: "Среща", points: [{ number: 1, title: "Бюджет", summary: "Обсъди се бюджетът.", items: [] }], tasks: [], questions: [] });
+  agenda = "{}";
+  readonly calls: { system: string; content: string }[] = [];
+  generate(req: GenerateRequest): Promise<GenerateResult> {
+    const content = req.messages[0]?.content ?? "";
+    this.calls.push({ system: req.system, content });
+    const text = req.system.startsWith("Разчиташ ДНЕВЕН РЕД") ? this.agenda : this.protocol;
+    return Promise.resolve({ text, finishReason: "stop", usage: {}, model: this.descriptor });
+  }
+}
+
+describe("meeting agendas, agenda-driven protocols and protocol versions", () => {
+  let n: { app: INestApplication; deps: PlatformDeps; base: string };
+  const scripted = new ScriptedMeetingModel();
+  const settled = () => Promise.all(n.deps.meetings?.writing ?? []);
+  const LINES = [
+    "Дневен ред на среща на ръководството",
+    "Присъединете се: https://us02web.zoom.us/j/81234567890?pwd=abcDEF123",
+    "Meeting ID: 812 3456 7890",
+    "Парола: 482913",
+    "1. Отчет на продажбите",
+    "Собственик на темата: Иван Тестов",
+  ];
+  /** A meeting with a written protocol (an added transcript, opened once). */
+  const meeting = async (c: Client) => {
+    const r = await c.req("POST", "/api/meetings/transcripts", new TextEncoder().encode("Иван: Добро утро.\nМария: Бюджетът е одобрен."), { "content-type": "text/plain; charset=utf-8" });
+    expect(r.status).toBe(201);
+    await c.req("GET", `/api/meetings/${r.json.id}`);
+    await settled();
+    const id: unknown = r.json.id;
+    if (typeof id !== "string") throw new Error("The meeting has no id.");
+    return id;
+  };
+  const upload = uploadAgenda;
+
+  beforeAll(async () => {
+    n = await boot({ MEETINGS_ENABLED: "true" }, { model: scripted, meetingSettleMs: 0 });
+  });
+
+  afterAll(async () => {
+    await n?.app.close();
+    await n?.deps.connectors.closeAll();
+  });
+
+  it("reads an uploaded .docx or .doc agenda into the agenda text, without links or passcodes", async () => {
+    const alice = await new Client(n.base).login("alice");
+    const id = await meeting(alice);
+    const docx = await upload(alice, id, await syntheticDocx(LINES));
+    expect(docx.status).toBe(200);
+    expect(docx.json.details.agenda).toContain("1. Отчет на продажбите");
+    const doc = await upload(alice, id, syntheticDoc(LINES), "agenda.doc");
+    expect(doc.status).toBe(200);
+    expect(doc.json.details.agenda).toContain("Собственик на темата: Иван Тестов");
+    const stored = JSON.stringify((await alice.req("GET", `/api/meetings/${id}`)).json.details);
+    expect(stored).not.toMatch(/https?:|zoom\.us|pwd=|812 3456 7890|482913|Парола/i);
+
+    const png = await upload(alice, id, new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0xff]), "agenda.png");
+    expect(png.status).toBe(422);
+    expect(png.json).toMatchObject({ error: "meeting_unsupported_file", message: expect.stringContaining(".doc, .docx or .txt") });
+    expect((await upload(alice, id, new Uint8Array(2 * 1024 * 1024 + 1), "big.txt")).status).toBe(413);
+    // Another person's meeting is not found.
+    const bob = await new Client(n.base).login("bob");
+    expect((await upload(bob, id, await syntheticDocx(LINES))).status).toBe(404);
+  });
+
+  it("strips links and passcodes from a pasted agenda and keeps up to 20000 characters", async () => {
+    const alice = await new Client(n.base).login("alice");
+    const id = await meeting(alice);
+    const pasted = await alice.req("PATCH", `/api/meetings/${id}`, { details: { agenda: LINES.join("\n") } });
+    expect(pasted.status).toBe(200);
+    expect(pasted.json.details.agenda).toBe("Дневен ред на среща на ръководството\n1. Отчет на продажбите\nСобственик на темата: Иван Тестов");
+    const long = await alice.req("PATCH", `/api/meetings/${id}`, { details: { agenda: "а".repeat(20_000) } });
+    expect(long.status).toBe(200);
+    expect((await alice.req("PATCH", `/api/meetings/${id}`, { details: { agenda: "а".repeat(20_001) } })).status).toBe(400);
+  });
+
+  it("reads the agenda into a plan that people check and save with the details", async () => {
+    const alice = await new Client(n.base).login("alice");
+    const id = await meeting(alice);
+    scripted.agenda = JSON.stringify({
+      place: "Заседателна зала",
+      date: "03.03.2027",
+      time: "09:30",
+      participants: ["Иван Тестов", "Мария Примерна", "Петър Измислен"],
+      roles: { chair: "Иван Тестов", secretary: "Петър Измислен", timekeeper: "Мария Примерна" },
+      topics: FIFTEEN_TOPICS,
+    });
+    // A link that reached storage some other way still never goes to the model.
+    const row = await createRepositories(db).meetings.update(id, { details: { ...EMPTY_MEETING_DETAILS, date: "01.02.2027", agenda: "1. Тема номер 1\nhttps://zoom.us/j/81234567890?pwd=x\nПарола: 482913" } });
+    expect(row.id).toBe(id);
+    const parsed = await alice.req("POST", `/api/meetings/${id}/agenda/parse`, {});
+    expect(parsed.status).toBe(200);
+    expect(parsed.json.agendaPlan.topics).toHaveLength(15);
+    expect(parsed.json.agendaPlan.topics[2].owners).toEqual(["Ръководители филиали"]);
+    expect(parsed.json.agendaPlan.roles).toEqual({ chair: "Иван Тестов", secretary: "Петър Измислен", timekeeper: "Мария Примерна" });
+    // The meeting's own date stays; the agenda's time fills the empty one.
+    expect(parsed.json).toMatchObject({ date: "01.02.2027", time: "09:30" });
+    const request = scripted.calls.at(-1);
+    expect(request?.content).toContain("1. Тема номер 1");
+    expect(JSON.stringify(request)).not.toMatch(/zoom\.us|482913|pwd=/);
+    // Nothing is saved until people save the checked plan.
+    expect((await alice.req("GET", `/api/meetings/${id}`)).json.details.agendaPlan).toBeNull();
+    const saved = await alice.req("PATCH", `/api/meetings/${id}`, { details: { agendaPlan: parsed.json.agendaPlan, date: parsed.json.date, time: parsed.json.time } });
+    expect(saved.status).toBe(200);
+    const after = (await alice.req("GET", `/api/meetings/${id}`)).json.details;
+    expect(after.agendaPlan.topics[0]).toEqual({ title: "Тема номер 1", owners: ["Иван Тестов"], attendees: "Всички", goal: "Цел 1", duration: "15 мин.", until: "10:00" });
+    expect(after.time).toBe("09:30");
+    // Pasted text can be read without saving it first; an answer without topics is explained.
+    scripted.agenda = JSON.stringify({ topics: [] });
+    const empty = await alice.req("POST", `/api/meetings/${id}/agenda/parse`, { text: "1. Бюджет" });
+    expect(empty.status).toBe(422);
+    expect(empty.json.error).toBe("meeting_agenda_not_read");
+    expect((await (await new Client(n.base).login("bob")).req("POST", `/api/meetings/${id}/agenda/parse`, {})).status).toBe(404);
+  });
+
+  it("writes one point per agenda topic, in order, whatever the model did, and takes the header from the agenda", async () => {
+    const alice = await new Client(n.base).login("alice");
+    const id = await meeting(alice);
+    const plan = {
+      place: "Заседателна зала",
+      participants: ["Иван Тестов", "Мария Примерна", "Петър Измислен"],
+      roles: { chair: "Иван Тестов", secretary: "Петър Измислен", timekeeper: "Мария Примерна" },
+      topics: FIFTEEN_TOPICS.map((t, i) => ({ ...t, title: `Тема номер ${i + 1}`, owners: typeof t.owners === "string" ? [t.owners] : t.owners })),
+    };
+    expect((await alice.req("PATCH", `/api/meetings/${id}`, { details: { agendaPlan: plan } })).status).toBe(200);
+    // Reordered, two topics presented together, most topics dropped, one topic off the agenda, the wrong participants.
+    scripted.protocol = JSON.stringify({
+      meeting_type: "Среща на ръководството",
+      participants: ["Гост Непознат"],
+      times: { start: "10:05", break: "11:30 – 11:45", end: "13:10" },
+      points: [
+        { number: 2, title: "Тема номер 2", summary: "Втората тема се обсъди.", items: [] },
+        { number: 1, title: "Тема номер 1", summary: "Първата тема се обсъди.", items: [{ label: "РЕШЕНИЕ", text: "Цените се запазват." }] },
+        { number: 9, title: "Тема номер 9 и Тема номер 13", summary: "Двете теми се представиха заедно.", items: [] },
+        { number: 13, title: "Тема номер 13", summary: "Обсъдена заедно с точка 9 от дневния ред.", items: [] },
+        { number: 16, title: "Ремонт на покрива", summary: "Обсъди се ремонтът.", items: [], extra: true },
+      ],
+      tasks: [
+        { task: "Изпрати отчета", owner: "Иван Тестов", deadline: "", point: 1 },
+        { task: "Поръчай оферти за покрива", owner: "Мария Примерна", deadline: "", point: 16 },
+      ],
+      questions: [],
+    });
+    expect((await alice.req("POST", `/api/meetings/${id}/protocol`)).status).toBe(202);
+    await settled();
+    const protocol = MeetingProtocolSchema.parse((await alice.req("GET", `/api/meetings/${id}`)).json.protocol);
+    expect(protocol.points).toHaveLength(16);
+    expect(protocol.points.slice(0, 15).map((p) => p.title)).toEqual(plan.topics.map((t) => t.title));
+    expect(protocol.points.slice(0, 15).map((p) => p.owners)).toEqual(plan.topics.map((t) => t.owners));
+    expect(protocol.points[0]).toMatchObject({ summary: "Първата тема се обсъди.", items: [{ label: "decision", text: "Цените се запазват." }] });
+    expect([1, 2, 8, 12].map((i) => protocol.points[i]?.summary)).toEqual([
+      "Втората тема се обсъди.",
+      "Точката не беше обсъдена.",
+      "Двете теми се представиха заедно.",
+      "Обсъдена заедно с точка 9 от дневния ред.",
+    ]);
+    expect(protocol.points[15]).toMatchObject({ title: "Ремонт на покрива", extra: true });
+    expect(protocol.points.slice(0, 15).every((p) => !p.extra)).toBe(true);
+    expect(protocol.participants).toEqual(plan.participants);
+    expect(protocol.times).toEqual({ start: "10:05", break: "11:30 – 11:45", end: "13:10" });
+    // The table has the tasks only; the decision stays in point 1.
+    expect(protocol.tasks.map((t) => [t.point, t.kind])).toEqual([[1, "task"], [16, "task"]]);
+    // The model is given the fixed points, the owners, the roles and the names to spell exactly.
+    const call = scripted.calls.at(-1);
+    expect(call?.content).toContain("Дневен ред (фиксираните точки на протокола, в този ред):\n1. Тема номер 1 — собственик: Иван Тестов; цел: Цел 1");
+    expect(call?.content).toContain("3. Тема номер 3 — собственик: Ръководители филиали");
+    expect(call?.content).toContain("Роли: водещ – Иван Тестов; протоколчик – Петър Измислен; отговорник за времето – Мария Примерна");
+    expect(call?.content).toContain("Известни хора (пиши имената точно така):");
+    expect(call?.content).toContain("- Участници: Иван Тестов, Мария Примерна, Петър Измислен");
+    expect(call?.system).toContain('"extra": true');
+    expect(call?.system).toContain('"times"');
+    // People can correct the times.
+    const edited = await alice.req("PATCH", `/api/meetings/${id}/protocol`, { protocol: { ...protocol, generatedAt: undefined, editedAt: undefined, times: { start: "10:00", break: "", end: "13:15" } } });
+    expect(edited.status).toBe(200);
+    expect(edited.json.protocol.times).toEqual({ start: "10:00", break: "", end: "13:15" });
+    // The Markdown and Word files print the agenda's roles, the owners, the times and the off-agenda topics.
+    const md = (await alice.req("GET", `/api/meetings/${id}/transcript.md?lang=bg`)).text;
+    expect(md).toContain("Водещ на срещата: Иван Тестов");
+    expect(md).toContain("Протокол води: Петър Измислен");
+    expect(md).toContain("Старт – 10:00, Край – 13:15");
+    expect(md).toContain("## 3. Тема номер 3\n\n_Собственик на темата: Ръководители филиали_");
+    expect(md.indexOf("### Допълнителни теми извън дневния ред")).toBeGreaterThan(md.indexOf("## 15. Тема номер 15"));
+    expect(md).toContain("Изготвил: Петър Измислен");
+    expect(md).toContain("**Край на срещата: 13:15**");
+    expect(md).toContain("| № | Задача | Отговорник | Срок |\n|---|---|---|---|\n| | **Нови задачи** | | |\n| 1 | Изпрати отчета | Иван Тестов | — |");
+    const word =docxText(Buffer.from(await (await fetch(`${n.base}/api/meetings/${id}/protocol.docx`, { headers: { cookie: [...alice.cookies].map(([k, v]) => `${k}=${v}`).join("; ") } })).arrayBuffer()));
+    expect(word).toContain("Отговорник за времето: Мария Примерна");
+    expect(word.indexOf("16. Ремонт на покрива")).toBeGreaterThan(word.indexOf("Допълнителни теми извън дневния ред"));
+  });
+
+  it("reads task rows stored with one owner and no kind, and keeps several owners and decisions", async () => {
+    const alice = await new Client(n.base).login("alice");
+    const id = await meeting(alice);
+    const legacy = {
+      meetingType: "Среща",
+      date: "",
+      time: "",
+      participants: [],
+      points: [{ id: "p1", title: "Бюджет", summary: "Обсъди се бюджетът.", items: [] }],
+      tasks: [{ id: "t1", task: "Изпрати бюджета", owner: "Мария Примерна", deadline: "", point: 1, origin: "", at: null, done: false }],
+      questions: [],
+      generatedAt: "2026-11-01T10:00:00.000Z",
+      editedAt: null,
+    };
+    if (!/^[\da-f-]{36}$/u.test(id) || JSON.stringify(legacy).includes("'")) throw new Error("Unsafe test SQL.");
+    await db.execute(`update meeting_captures set protocol = '${JSON.stringify(legacy)}'::jsonb where id = '${id}'`);
+    const old = (await alice.req("GET", `/api/meetings/${id}`)).json;
+    expect(old.protocol.tasks).toEqual([{ id: "t1", kind: "task", task: "Изпрати бюджета", owners: ["Мария Примерна"], deadline: "", point: 1, origin: "", at: null, done: false }]);
+    expect(old.protocol.times).toEqual({ start: "", break: "", end: "" });
+    // Saved back in the new shape, with two owners and a decision row.
+    const decision = { id: "t2", kind: "decision", task: "Цените се запазват до 31.03.2027.", owners: ["Иван Тестов", "Ръководители филиали"], deadline: "", point: 1, origin: "", at: null, done: false };
+    const tasks = [...MeetingProtocolSchema.parse(old.protocol).tasks, decision];
+    const saved = await alice.req("PATCH", `/api/meetings/${id}/protocol`, { protocol: { ...legacy, tasks, generatedAt: undefined, editedAt: undefined } });
+    expect(saved.status).toBe(200);
+    expect(MeetingProtocolSchema.parse(saved.json.protocol).tasks.map((t) => [t.kind, t.owners])).toEqual([
+      ["task", ["Мария Примерна"]],
+      ["decision", ["Иван Тестов", "Ръководители филиали"]],
+    ]);
+    // The exports list tasks only: a stored decision row is not printed in the table.
+    const md = (await alice.req("GET", `/api/meetings/${id}/transcript.md?lang=bg`)).text;
+    expect(md).toContain("| Мария Примерна |");
+    expect(md).not.toContain("| Иван Тестов, Ръководители филиали |");
+
+    // The model's owners as a list or a string; a decision row it put in the table leaves it
+    // (the point already says it), and one the point doesn't say becomes the point's decision.
+    scripted.protocol = JSON.stringify({
+      points: [{ number: 1, title: "Бюджет", summary: "Обсъди се бюджетът.", items: [{ label: "РЕШЕНИЕ", text: "Цените се запазват." }] }],
+      tasks: [
+        { task: "Цените се запазват.", kind: "Решение", owner: ["Иван Тестов", "Мария Примерна"], deadline: "—", point: 1 },
+        { task: "Складът се инвентаризира през януари.", kind: "decision", owner: "Всички", point: 1 },
+        { task: "Изпрати ценовата листа", owners: "Петър Измислен; Мария Примерна", deadline: "петък", point: 1 },
+        { task: "Провери склада", owner: "—", point: 1 },
+      ],
+      questions: [],
+    });
+    await alice.req("POST", `/api/meetings/${id}/protocol`);
+    await settled();
+    const written = MeetingProtocolSchema.parse((await alice.req("GET", `/api/meetings/${id}`)).json.protocol);
+    expect(written.points[0]!.items.map((it) => [it.label, it.text])).toEqual([
+      ["decision", "Цените се запазват."],
+      ["decision", "Складът се инвентаризира през януари."],
+    ]);
+    expect(written.tasks.map((t) => [t.kind, t.owners])).toEqual([
+      ["task", ["Петър Измислен", "Мария Примерна"]],
+      ["task", []],
+    ]);
+    const word = docxText(Buffer.from(await (await fetch(`${n.base}/api/meetings/${id}/protocol.docx`, { headers: { cookie: [...alice.cookies].map(([k, v]) => `${k}=${v}`).join("; ") } })).arrayBuffer()));
+    expect(word).toContain("Петър Измислен, Мария Примерна");
+    expect(word).not.toContain("Иван Тестов, Мария Примерна");
+  });
+
+  it("changes an approved protocol only through a new version, linked to the one it replaces", async () => {
+    const alice = await new Client(n.base).login("alice");
+    const a = await meeting(alice);
+    await alice.req("PATCH", `/api/meetings/${a}`, { details: { notes: "Бележка", approver: "Иван Тестов" }, speakerNames: { Иван: "Иван Тестов" } });
+    // Only an approved protocol gets a new version.
+    expect((await alice.req("POST", `/api/meetings/${a}/versions`)).status).toBe(409);
+    expect((await alice.req("POST", `/api/meetings/${a}/approve`)).status).toBe(200);
+    const before = (await alice.req("GET", `/api/meetings/${a}`)).json;
+
+    const created = await alice.req("POST", `/api/meetings/${a}/versions`);
+    expect(created.status).toBe(201);
+    const b = created.json;
+    expect(b.meeting).toMatchObject({ version: 2, previousVersionId: a, approvedAt: null, hasRecording: false, protocolStatus: "ready" });
+    expect(b.meeting.id).not.toBe(a);
+    expect(b.details).toEqual(before.details);
+    expect(b.speakerNames).toEqual(before.speakerNames);
+    expect(b.segments).toEqual(before.segments);
+    expect(b.protocol).toEqual({ ...before.protocol, editedAt: null });
+    // Asking again gives the same draft; a draft or another person's meeting gets none.
+    expect((await alice.req("POST", `/api/meetings/${a}/versions`)).json.meeting.id).toBe(b.meeting.id);
+    expect((await alice.req("POST", `/api/meetings/${b.meeting.id}/versions`)).status).toBe(409);
+    expect((await (await new Client(n.base).login("bob")).req("POST", `/api/meetings/${a}/versions`)).status).toBe(404);
+
+    // The draft can be changed and approved; the approved version stays exactly as it was.
+    const edited = await alice.req("PATCH", `/api/meetings/${b.meeting.id}/protocol`, { protocol: { ...b.protocol, generatedAt: undefined, editedAt: undefined, meetingType: "Поправена среща" } });
+    expect(edited.status).toBe(200);
+    expect((await alice.req("PATCH", `/api/meetings/${a}/protocol`, { protocol: { ...b.protocol, generatedAt: undefined, editedAt: undefined } })).status).toBe(409);
+    expect((await alice.req("POST", `/api/meetings/${b.meeting.id}/approve`)).status).toBe(200);
+    expect((await alice.req("GET", `/api/meetings/${a}`)).json).toEqual(before);
+    const word = docxText(Buffer.from(await (await fetch(`${n.base}/api/meetings/${b.meeting.id}/protocol.docx`, { headers: { cookie: [...alice.cookies].map(([k, v]) => `${k}=${v}`).join("; ") } })).arrayBuffer()));
+    expect(word).toContain("Версия 2");
+
+    // The list shows the newest version with the one just before it underneath.
+    const ids = async () => MeetingViewSchema.array().parse((await alice.req("GET", "/api/meetings")).json).map((m) => m.id);
+    const listed = await ids();
+    expect(listed.indexOf(a)).toBe(listed.indexOf(b.meeting.id) + 1);
+    // Asking on an older version continues the chain from its newest version instead of forking it.
+    const c = (await alice.req("POST", `/api/meetings/${a}/versions`)).json;
+    expect(c.meeting).toMatchObject({ version: 3, previousVersionId: b.meeting.id });
+    expect((await alice.req("POST", `/api/meetings/${b.meeting.id}/versions`)).json.meeting.id).toBe(c.meeting.id);
+    const three = await ids();
+    expect(three.indexOf(b.meeting.id)).toBe(three.indexOf(c.meeting.id) + 1);
+    expect(three).not.toContain(a);
+    // Version 1 is still reached from version 2's link.
+    expect((await alice.req("GET", `/api/meetings/${b.meeting.id}`)).json.meeting.previousVersionId).toBe(a);
+
+    // Deleting the draft brings the approved version back as the newest; approved versions can't be deleted.
+    expect((await alice.req("DELETE", `/api/meetings/${c.meeting.id}`)).status).toBe(204);
+    const after = await ids();
+    expect(after.indexOf(a)).toBe(after.indexOf(b.meeting.id) + 1);
+    expect((await alice.req("DELETE", `/api/meetings/${a}`)).status).toBe(409);
+    expect((await alice.req("DELETE", `/api/meetings/${b.meeting.id}`)).status).toBe(409);
+  });
+
+  it("refuses an agenda file once the protocol is approved", async () => {
+    const alice = await new Client(n.base).login("alice");
+    const id = await meeting(alice);
+    expect((await alice.req("POST", `/api/meetings/${id}/approve`)).status).toBe(200);
+    const r = await upload(alice, id, await syntheticDocx(LINES));
+    expect(r.status).toBe(409);
+    expect(r.json.error).toBe("meeting_protocol_locked");
+    expect((await alice.req("POST", `/api/meetings/${id}/agenda/parse`, { text: "1. Бюджет" })).json.error).toBe("meeting_protocol_locked");
   });
 });

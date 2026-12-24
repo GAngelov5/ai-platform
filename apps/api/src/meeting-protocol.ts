@@ -1,13 +1,20 @@
 import { randomUUID } from "node:crypto";
 import {
+  MAX_POINT_SUMMARY,
   PROTOCOL_LABELS,
+  type AgendaPlan,
   type MeetingDetails,
   type MeetingProtocol,
   type ProtocolLabel,
+  type ProtocolPoint,
+  type ProtocolDetail,
+  type ProtocolTaskKind,
+  type ProtocolTimes,
   type TranscriptSegment,
 } from "@platform/contracts";
 import { ModelGatewayError, type ModelGateway } from "@platform/ai";
 import { z } from "zod";
+import { enforceAgendaPlan, type ModelPoint } from "./meeting-agenda.js";
 
 export const clock = (seconds: number) => {
   const s = Math.max(0, Math.round(seconds));
@@ -62,24 +69,52 @@ const labelOf = (v: unknown): ProtocolLabel | null => {
 };
 
 /**
- * The minute-taker's instructions, from the company's own protocol tool: the established
- * format (numbered points, labelled items, the tasks table) and how to read an automatic
- * transcript. The answer is one JSON object (the platform's model has no schema mode).
+ * How long a point's summary is: a detailed protocol keeps every report's substance, like the
+ * company's approved protocols; a short one keeps the gist and leaves out the minor details.
  */
-const SYSTEM_PROMPT = `Ти си опитен протоколчик в българска търговска компания. Получаваш автоматичен транскрипт на среща (разпознаване на говор, с етикети на говорители) и съставяш официален ПРОТОКОЛ на български език в установения фирмен формат.
+const LENGTH: Record<ProtocolDetail, string> = {
+  detailed:
+    "Дължината следва тежестта на темата, както при опитен протоколчик, а не шаблон: кратко съобщение или тема без истинска дискусия — едно-две изречения; тема, по която се говори дълго, със спорове, предложения, числа и решения — подробно, колкото е нужно, за да се разбере какво се обсъди и защо се стигна до решението. Точките не трябва да са еднакво дълги. Запази контекста и причините за решенията (кой възрази и защо, какво се реши да се изпробва) и същината на всеки доклад: кой какво докладва, конкретните клиенти, машини, суми, количества, срокове и проблеми. Не свеждай доклада на филиал или отдел до едно-две изречения, когато е говорено повече.",
+  short:
+    "Дължината следва обсъждането: 2–4 изречения за кратка тема и колкото е нужно за дълга. Запази контекста и причините за решенията (кой възрази и защо, какво се реши да се изпробва) и пропускай второстепенните подробности.",
+};
+
+/** Without an agenda, the model finds the points itself: a point per branch, department or client discussed separately. */
+const POINTS_FREE =
+  "- Номерирани точки (1., 2., 3. …). Ако е даден дневен ред, следвай неговите точки и номерация; иначе определи точките сам по темите в разговора. Всяка самостоятелна тема или отчет (например всеки филиал, отдел или клиент, обсъждан отделно) е отделна точка; не обединявай различни теми в една точка.";
+
+/** With an agenda: a point per agenda topic, and the branches or departments inside a topic as its sub-paragraphs. */
+const POINTS_AGENDA =
+  "- Номерирани точки (1., 2., 3. …), по една за всяка тема от дневния ред, в неговия ред и с неговите заглавия. Тема, която обхваща няколко филиала или отдела, се пише в една точка с кратък подабзац за всеки филиал или отдел, започващ с „Филиал – Име“ (кой докладва), последван от неговия доклад.";
+
+/**
+ * The minute-taker's instructions: the established format (numbered points,
+ * labelled items, the tasks table), who said what, how long a summary is, and how to read an
+ * automatic transcript. The agenda and no-agenda versions differ only in how the points are made.
+ * The answer is one JSON object (the platform's model has no schema mode).
+ */
+export function protocolSystemPrompt(opts: { agenda: boolean; detail?: ProtocolDetail }): string {
+  return `Ти си опитен протоколчик в българска търговска компания. Получаваш автоматичен транскрипт на среща (разпознаване на говор, с етикети на говорители) и съставяш официален ПРОТОКОЛ на български език в установения фирмен формат.
 
 Формат на протокола:
 - Заглавна част: вид на срещата, дата, час, участници.
-- Номерирани точки (1., 2., 3. …). Ако е даден дневен ред, следвай неговите точки и номерация; иначе определи точките сам по темите в разговора. Всяка самостоятелна тема или отчет (например всеки филиал, отдел или клиент, обсъждан отделно) е отделна точка; не обединявай различни теми в една точка.
-- За всяка точка: обобщение на дискусията (5–7 изречения) в безличен, официален протоколен стил („Справката се разгледа…“, „Търговците дадоха обратна връзка…“), без дословни цитати и без реплики. Обобщението казва кой какво докладва или предложи, кои клиенти, машини и продукти се споменаха, какви проблеми се изказаха и до какво се стигна. Пропускай второстепенните подробности и не преразказвай дословно решенията и задачите — те са в елементите под него.
-- След обобщението — отделни елементи с етикет:
-  • РЕШЕНИЕ — взето решение („На [клиент] се дава срок до …“).
-  • ЗАДАЧА — всяко действие, което някой пое или което беше възложено, с отговорник и срок, ако са казани. Записвай и задачите без срок.
+${opts.agenda ? POINTS_AGENDA : POINTS_FREE}
+- За всяка точка: обобщение на дискусията в официален протоколен стил, в сегашно време и в реда на обсъждането, без дословни цитати и без реплики. ${LENGTH[opts.detail ?? "detailed"]} Обобщението казва кои клиенти, машини и продукти се споменаха, какви проблеми се изказаха и до какво се стигна. Числата остават в текста на обобщението. Не преразказвай дословно решенията — те са в елементите под него. Задачите не се пишат в точките: те са само в таблицата накрая.
+- След обобщението, в края на точката — отделни елементи с етикет:
+  • РЕШЕНИЕ — само обвързващо решение: ново правило, ставка, цена, дата или срок, период, одобрен разход или промяна в политика, по която хората трябва да действат. Договорки, които само приключват текущото обсъждане, остават в обобщението („Решава се…“).
   • ВАЖНО — правило или указание, което важи занапред („Официална писмена комуникация … само по имейл“).
-  • ДАННИ — конкретни числа/показатели, споменати на срещата (суми, проценти, бройки, количества, цени, срокове); всяко значимо число като отделен елемент.
+  • ДАННИ — само числа и показатели, които ги няма в обобщението (суми, проценти, бройки, количества, цени). Число, което вече е в обобщението, не се повтаря като ДАННИ.
   • КАМПАНИЯ — маркетингова активност или промоция.
   • ИНФОРМАЦИЯ — съобщение, което не е решение или задача.
-- Накрая таблица „Отчитане изпълнението на задачите“: ВСИЧКИ задачи от точките, номерирани последователно, с отговорник и срок. Ако отговорник или срок не са казани, напиши „—“ и добави въпрос в "questions".
+- Задача е само действие, изрично възложено на конкретен човек, филиал или екип или поето от него, обикновено със срок („Всички екипи за броене … до 06.12.2026“). Пожелания и общи намерения („ще видим“, „трябва да се обърне внимание“, „ще проверим“ без отговорник) не са задачи — те остават в обобщението.
+- Накрая таблица „Отчитане изпълнението на задачите“: ВСИЧКИ задачи от срещата, номерирани последователно, с отговорник и срок. Таблицата е само за задачи: решенията НЕ влизат в нея — те са само в точката си, като РЕШЕНИЕ. Отговорниците може да са няколко души или група („Ръководители филиали“, „Всички“); върни ги като списък в "owners". Ако отговорник или срок на задача не са казани, напиши „—“ и добави въпрос в "questions".
+
+Кой какво казва (около 3 изказвания с име на 1 безлично):
+- С име: доклади, информация, мнения, възражения, въпроси и предложения. Използвай глаголи като „споделя“, „информира“, „уточнява“, „обръща внимание“, „взема отношение“, „апелира“, „счита“, „се интересува“. При първото споменаване в точката пиши пълното име, после може само първото име.
+- Безлично: общото обсъждане, общо постигнатите решения и съдържанието на слайдовете („Обсъжда се…“, „Коментира се…“, „Решава се…“, „Показва се…“).
+- Решение, взето от един човек, се приписва на него („… дава разрешение“).
+- Използвай само имена от дневния ред или от известните говорители. Ако не е ясно кой е говорил, пиши безлично; не гадай.
+- Редовете с етикет РЕШЕНИЕ са безлични: отговорниците са в таблицата.
 
 Правила:
 - Транскриптът е автоматичен и съдържа грешки в разпознаването (имена, числа, термини, числа изписани с думи, английски думи изписани на кирилица). Поправяй очевидните грешки по контекст. Числата пиши с цифри (30.07.2026, 8%, 2 трактора).
@@ -93,17 +128,59 @@ const SYSTEM_PROMPT = `Ти си опитен протоколчик в бълг
 Отговори САМО с един JSON обект, без текст преди или след него, в тази форма:
 {"meeting_type": "…", "date": "ДД.ММ.ГГГГ", "time": "ЧЧ:ММ ч.", "participants": ["…"],
  "points": [{"number": 1, "title": "…", "summary": "…", "items": [{"label": "РЕШЕНИЕ", "text": "…", "at": "чч:мм:сс"}]}],
- "tasks": [{"number": 1, "task": "…", "owner": "…", "deadline": "…", "point": 1, "origin": "от срещата", "at": "чч:мм:сс"}],
+ "tasks": [{"number": 1, "task": "…", "owners": ["…"], "deadline": "…", "point": 1, "origin": "от срещата", "at": "чч:мм:сс"}],
  "questions": [{"point": "1", "question": "…"}]}
-- label е един от: ${PROTOCOL_LABELS.map((l) => LABEL_TEXT[l].bg).join(", ")}.
+- label е един от: ${PROTOCOL_LABELS.filter((l) => l !== "task").map((l) => LABEL_TEXT[l].bg).join(", ")}. Задачите не са елементи на точките, а редове в tasks.
 - point в tasks е номерът на точката, от която идва задачата (0 ако няма).
 - origin: „от срещата“, „пренесена от минала среща“ и т.н.
 - at: часът на реда от транскрипта, където е казано или договорено, копиран точно от началото на реда („чч:мм:сс“).`;
+}
 
 /** An added transcript may have no times (and no speakers): then there is nothing to point back to. */
 const UNTIMED = "\n\nВАЖНО: транскриптът е без часове. Във всички \"at\" пиши null.";
 
 const ENGLISH = "\n\nВАЖНО: срещата е на английски език. Напиши целия протокол (заглавия, обобщения, елементи, задачи и въпроси) на английски; етикетите остават същите.";
+
+/** What a protocol says under an agenda topic nobody spoke about. */
+export const NOT_DISCUSSED = { bg: "Точката не беше обсъдена.", en: "The point was not discussed." } as const;
+
+/**
+ * With an agenda: its topics are the protocol's fixed points (the code enforces this afterwards
+ * too), off-agenda topics come after them, names come from the agenda, and the actual start,
+ * break and end times are read from the transcript.
+ */
+const AGENDA_RULES = `
+
+Даден е дневен ред с фиксирани точки:
+- Точките на протокола са точно темите от дневния ред, в същия ред и със същите заглавия; "number" е номерът на темата в дневния ред.
+- Под всяка точка опиши какво беше обсъдено по тази тема, дори ако е обсъдена извън реда. Ако няколко теми са представени заедно, опиши всяка в нейната точка, а в по-късната кажи това („Обсъдена заедно с точка 9 от дневния ред.“).
+- Ако тема не беше обсъдена, напиши в обобщението само „${NOT_DISCUSSED.bg}“ и не добавяй елементи.
+- Теми, обсъдени извън дневния ред, запиши след последната точка на дневния ред като допълнителни точки с "extra": true.
+- Имена: използвай само имената от дневния ред или от известните говорители, изписани точно така. Ако не е ясно кой е говорил, използвай роля или задай въпрос в "questions"; не гадай.
+- Часове: ако от транскрипта личи кога срещата реално започна, кога беше почивката и кога приключи, върни ги в "times": {"start": "ЧЧ:ММ", "break": "ЧЧ:ММ – ЧЧ:ММ", "end": "ЧЧ:ММ"}; иначе остави празни низове.
+- В "participants" върни участниците от дневния ред.`;
+
+/** The agenda's fixed points, its roles and the names to spell exactly as written. */
+function agendaBlock(plan: AgendaPlan): string[] {
+  const topics = plan.topics.map((t, i) => {
+    const owners = t.owners.length ? ` — собственик: ${t.owners.join(", ")}` : "";
+    const goal = t.goal ? `; цел: ${t.goal}` : "";
+    return `${i + 1}. ${t.title}${owners}${goal}`;
+  });
+  const roles = (
+    [
+      ["водещ", plan.roles.chair],
+      ["протоколчик", plan.roles.secretary],
+      ["отговорник за времето", plan.roles.timekeeper],
+    ] as const
+  ).flatMap(([k, v]) => (v ? [`${k} – ${v}`] : []));
+  const names = [...new Set([...plan.participants, plan.roles.chair, plan.roles.secretary, plan.roles.timekeeper, ...plan.topics.flatMap((t) => t.owners)].filter(Boolean))];
+  const out = ["", "Дневен ред (фиксираните точки на протокола, в този ред):", ...topics];
+  if (plan.place) out.push(`Място: ${plan.place}`);
+  if (roles.length) out.push(`Роли: ${roles.join("; ")}`);
+  if (names.length) out.push("", "Известни хора (пиши имената точно така):", names.join(", "));
+  return out;
+}
 
 /** The details people gave, the agenda, speaker names and the transcript, as the company tool sends them. */
 export function protocolPrompt(input: {
@@ -116,11 +193,12 @@ export function protocolPrompt(input: {
   named?: boolean;
 }): string {
   const d = input.details;
+  const plan = d.agendaPlan?.topics.length ? d.agendaPlan : null;
   const known: [string, string][] = [
     ["Вид", d.meetingType],
     ["Дата", d.date],
     ["Час", d.time],
-    ["Участници", d.participants.replace(/\s*\n\s*/g, ", ")],
+    ["Участници", plan?.participants.length ? plan.participants.join(", ") : d.participants.replaceAll(/\s*\n\s*/g, ", ")],
   ];
   const parts = ["Данни за срещата:", ...known.filter(([, v]) => v.trim()).map(([k, v]) => `- ${k}: ${v.trim()}`)];
   const missing = known.filter(([, v]) => !v.trim()).map(([k]) => k);
@@ -129,7 +207,8 @@ export function protocolPrompt(input: {
       `- Не са дадени: ${missing.join(", ")}. Изведи ги от разговора, ако са казани; иначе остави съответното поле празен низ ("") — не пиши „не е посочен“ и подобни.`,
     );
   }
-  if (d.agenda.trim()) parts.push("", "Дневен ред (от поканата):", d.agenda.trim());
+  if (plan) parts.push(...agendaBlock(plan));
+  else if (d.agenda.trim()) parts.push("", "Дневен ред (от поканата):", d.agenda.trim());
   if (d.notes.trim()) parts.push("", "Допълнителни указания от протоколчика:", d.notes.trim());
   const names = Object.entries(input.speakerNames).filter(([, v]) => v.trim());
   if (names.length) parts.push("", "Известни говорители:", ...names.map(([k, v]) => `- ${k} = ${v.trim()}`));
@@ -145,8 +224,47 @@ export function protocolPrompt(input: {
 
 const str = z.preprocess((v) => (v == null ? "" : typeof v === "number" ? String(v) : v), z.string()).catch("");
 const RawItem = z.object({ label: z.unknown(), text: str, at: z.unknown().optional() });
-const RawPoint = z.object({ title: str, summary: str, items: z.array(z.unknown()).catch([]) });
-const RawTask = z.object({ task: str, owner: str, deadline: str, point: z.unknown().optional(), origin: str, at: z.unknown().optional() });
+/** A list the model wrote, or [] for anything else. */
+const anyList = z
+  .unknown()
+  .optional()
+  .transform((v) => z.array(z.unknown()).safeParse(v).data ?? []);
+const RawPoint = z.object({ title: str, summary: str, items: anyList, number: z.unknown().optional(), extra: z.unknown().optional() });
+const timeText = z
+  .unknown()
+  .optional()
+  .transform((v) => (typeof v === "string" ? v : ""));
+const RawTimes = z.object({ start: timeText, break: timeText, end: timeText });
+/** The actual times the model read from the transcript; "" for each it couldn't. */
+const timesOf = (v: unknown): ProtocolTimes => {
+  const t = RawTimes.safeParse(v).data ?? { start: "", break: "", end: "" };
+  return { start: said(t.start, 50), break: said(t.break, 50), end: said(t.end, 50) };
+};
+const RawTask = z.object({
+  task: str,
+  /** One owner, several as a list, or several in one string ("A, B" or "A; B"); the model may call it owner or owners. */
+  owner: z.unknown().optional(),
+  owners: z.unknown().optional(),
+  kind: z.unknown().optional(),
+  deadline: str,
+  point: z.unknown().optional(),
+  origin: str,
+  at: z.unknown().optional(),
+});
+/** The owners the model named, without "—" and the like; at most 30. */
+const ownersOf = (v: unknown): string[] => {
+  const list = typeof v === "string" ? v.split(/[,;]/u) : (z.array(z.unknown()).safeParse(v).data ?? []).flatMap((x) => (typeof x === "string" ? [x] : []));
+  return [
+    ...new Set(
+      list.flatMap((o) => {
+        const name = said(o, 200);
+        return name ? [name] : [];
+      }),
+    ),
+  ].slice(0, 30);
+};
+/** A decision row ("decision", "РЕШЕНИЕ", "Решение") or a task. */
+const kindOf = (v: unknown): ProtocolTaskKind => (labelOf(v) === "decision" ? "decision" : "task");
 const RawQuestion = z.object({ point: str, question: str });
 const RawProtocol = z.object({
   meeting_type: str,
@@ -156,6 +274,7 @@ const RawProtocol = z.object({
   points: z.array(z.unknown()).catch([]),
   tasks: z.array(z.unknown()).catch([]),
   questions: z.array(z.unknown()).catch([]),
+  times: z.unknown().optional(),
 });
 
 /** A failure to show the person, in plain words. */
@@ -176,6 +295,8 @@ function parseObject(text: string): unknown {
 }
 
 const id = () => randomUUID().slice(0, 8);
+/** Two wordings of the same task: case, punctuation and spacing aside. */
+const sameText = (v: string) => v.toLowerCase().replaceAll(/[^\p{L}\p{N}]+/gu, " ").trim();
 /** Every date as dd.mm.yyyy: "5.1.2027 г." becomes "05.01.2027". */
 const DATE = /(?<!\d)(\d{1,2})\.(\d{1,2})\.(\d{4})(?!\d)(?:\s*г\.?(?![\p{L}]))?/gu;
 const dates = (v: string) => v.replaceAll(DATE, (_, d: string, m: string, y: string) => `${d.padStart(2, "0")}.${m.padStart(2, "0")}.${y}`);
@@ -203,10 +324,11 @@ export async function writeMeetingProtocol(input: {
   const timed = input.segments.some((s) => s.end > 0);
   const named = input.segments.some((s) => s.speaker);
   if (!turns.length) throw new MeetingProtocolError("Nothing was said in this meeting, so there is no protocol to write.");
+  const plan = input.details.agendaPlan?.topics.length ? input.details.agendaPlan : null;
   let text: string;
   try {
     ({ text } = await input.model.generate({
-      system: SYSTEM_PROMPT + (timed ? "" : UNTIMED) + (input.language === "en" ? ENGLISH : ""),
+      system: protocolSystemPrompt({ agenda: !!plan, detail: input.details.protocolDetail }) + (plan ? AGENDA_RULES : "") + (timed ? "" : UNTIMED) + (input.language === "en" ? ENGLISH : ""),
       messages: [{ role: "user", content: protocolPrompt({ details: input.details, speakerNames: input.speakerNames, turns, timed, named }) }],
       // Gemini counts its reasoning against this, and a long meeting's protocol runs to 10k+ tokens.
       maxOutputTokens: 60_000,
@@ -234,10 +356,14 @@ export async function writeMeetingProtocol(input: {
     return best !== undefined && Math.abs(best - s) <= 3 ? best : null;
   };
 
-  const points = raw.points.flatMap((p) => {
+  const strayTasks: { point: number; text: string; at: number | null }[] = [];
+  let modelPointsSeen = 0;
+  const modelPoints = raw.points.flatMap((p): ModelPoint[] => {
     const point = RawPoint.safeParse(p);
     if (!point.success || !(point.data.title.trim() || point.data.summary.trim())) return [];
-    const items = point.data.items.flatMap((i) => {
+    const number = Number(point.data.number);
+    const extra = point.data.extra === true || point.data.extra === "true";
+    const parsedItems = point.data.items.flatMap((i) => {
       const item = RawItem.safeParse(i);
       const label = item.success ? labelOf(item.data.label) : null;
       if (!item.success || !label || !item.data.text.trim()) return [];
@@ -246,8 +372,31 @@ export async function writeMeetingProtocol(input: {
       if (!text.trim()) return [];
       return [{ id: id(), label, text: cut(text, 2000), at: anchor(item.data.at) }];
     });
-    return [{ id: id(), title: cut(point.data.title, 300), summary: cut(point.data.summary, 5000), items: items.slice(0, 100) }];
+    // Tasks belong in the table only; one the model left in a point is moved there below.
+    const items = parsedItems.filter((it) => it.label !== "task");
+    const n = Number.isInteger(number) && number > 0 ? number : modelPointsSeen + 1;
+    for (const it of parsedItems) if (it.label === "task") strayTasks.push({ point: n, text: it.text, at: it.at });
+    modelPointsSeen += 1;
+    return [
+      {
+        number: Number.isInteger(number) && number > 0 ? number : null,
+        extra,
+        point: { id: id(), title: cut(point.data.title, 300), summary: cut(point.data.summary, MAX_POINT_SUMMARY), items: items.slice(0, 100) },
+      },
+    ];
   });
+
+  // With an agenda, its topics are the points whatever the model did; tasks follow their point.
+  let points: ProtocolPoint[] = modelPoints.map((m) => m.point);
+  let pointOf = (n: number) => (n <= Math.min(100, points.length) ? n : 0);
+  if (plan) {
+    const enforced = enforceAgendaPlan(plan.topics, modelPoints, { notDiscussed: NOT_DISCUSSED[input.language === "en" ? "en" : "bg"], newId: id });
+    points = enforced.points;
+    pointOf = (n) => {
+      const byNumber = modelPoints.findIndex((m) => m.number === n);
+      return enforced.positions.get(byNumber >= 0 ? byNumber : n - 1) ?? 0;
+    };
+  }
   const tasks = raw.tasks.flatMap((t) => {
     const task = RawTask.safeParse(t);
     if (!task.success || !task.data.task.trim()) return [];
@@ -255,16 +404,35 @@ export async function writeMeetingProtocol(input: {
     return [
       {
         id: id(),
+        kind: kindOf(task.data.kind),
         task: cut(task.data.task, 1000),
-        owner: said(task.data.owner, 200),
+        owners: ownersOf(task.data.owners ?? task.data.owner),
         deadline: said(task.data.deadline, 100),
-        point: Number.isInteger(n) && n >= 0 && n <= Math.min(100, points.length) ? n : 0,
+        point: Number.isInteger(n) && n >= 0 ? pointOf(n) : 0,
         origin: cut(task.data.origin, 200),
         at: anchor(task.data.at),
         done: false,
       },
     ];
   });
+  // A task the model wrote into a point instead of the table becomes a row, unless the table already has it.
+  const known = new Set(tasks.map((t) => sameText(t.task)));
+  for (const s of strayTasks) {
+    if (known.has(sameText(s.text))) continue;
+    known.add(sameText(s.text));
+    tasks.push({ id: id(), kind: "task", task: cut(s.text, 1000), owners: [], deadline: "", point: pointOf(s.point), origin: "", at: s.at, done: false });
+  }
+  // The table is for tasks only: a decision the model put there goes to its point, unless the point already says it.
+  const decisions = tasks.filter((t) => t.kind === "decision");
+  tasks.splice(0, tasks.length, ...tasks.filter((t) => t.kind !== "decision"));
+  for (const d of decisions) {
+    const pt = points[d.point - 1] ?? points.at(-1);
+    if (!pt || pt.items.some((it) => it.label === "decision" && sameText(it.text) === sameText(d.task))) continue;
+    pt.items.push({ id: id(), label: "decision", text: d.task, at: d.at });
+  }
+  // The table follows the points; rows from no point come last.
+  const byPoint = tasks.map((t, i) => ({ t, i })).sort((a, b) => (a.t.point || Infinity) - (b.t.point || Infinity) || a.i - b.i);
+  tasks.splice(0, tasks.length, ...byPoint.map((x) => x.t));
   const questions = raw.questions.flatMap((q) => {
     const question = RawQuestion.safeParse(q);
     if (!question.success || !question.data.question.trim()) return [];
@@ -273,13 +441,15 @@ export async function writeMeetingProtocol(input: {
   const participants = (typeof raw.participants === "string" ? raw.participants.split(/[,\n]/) : raw.participants.map((p) => (typeof p === "string" ? p : "")))
     .map((p) => p.trim().slice(0, 200))
     .filter(Boolean);
-  if (!points.length && !tasks.length) throw new MeetingProtocolError(NOT_A_PROTOCOL);
+  if (!modelPoints.length && !tasks.length) throw new MeetingProtocolError(NOT_A_PROTOCOL);
 
   return {
     meetingType: cut(raw.meeting_type, 200),
     date: cut(raw.date, 50),
     time: cut(raw.time, 50),
-    participants: participants.slice(0, 100),
+    // The agenda's participants, not whoever the model heard.
+    participants: plan?.participants.length ? plan.participants.slice(0, 100) : participants.slice(0, 100),
+    times: timesOf(raw.times),
     points: points.slice(0, 50),
     tasks: tasks.slice(0, 200),
     questions: questions.slice(0, 100),

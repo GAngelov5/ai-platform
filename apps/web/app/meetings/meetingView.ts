@@ -160,6 +160,22 @@ export const matchesSearch = (texts: string[], query: string) => {
     .every((word) => hay.includes(word));
 };
 
+/** A row of the list: a meeting's newest version, and the approved version it replaces under it. */
+export interface MeetingRow {
+  meeting: MeetingView;
+  previous?: MeetingView;
+}
+
+/** The list as rows, newest first; a version that another one in the list replaces isn't a row of its own. */
+export const versionRows = (list: MeetingView[]): MeetingRow[] => {
+  const byId = new Map(list.map((m) => [m.id, m]));
+  const replaced = new Set(list.map((m) => m.previousVersionId));
+  return list
+    .filter((m) => !replaced.has(m.id))
+    .toSorted((a, b) => b.createdAt.localeCompare(a.createdAt))
+    .map((meeting) => ({ meeting, previous: meeting.previousVersionId === null ? undefined : byId.get(meeting.previousVersionId) }));
+};
+
 /** Still changing: the list checks again while any meeting is. */
 export const inProgress = (m: MeetingView) => !isTerminal(m.status) || m.protocolStatus === "pending";
 

@@ -44,17 +44,14 @@ const PROTOCOL = {
       number: 1,
       title: "Offer",
       summary: "The offer for the client was discussed.",
-      items: [
-        { label: "РЕШЕНИЕ", text: "The offer goes out this week.", at: "00:00:05" },
-        { label: "ЗАДАЧА", text: "Send the offer on Friday.", at: "00:00:05" },
-      ],
+      items: [{ label: "РЕШЕНИЕ", text: "The offer goes out this week.", at: "00:00:05" }],
     },
     { number: 2, title: "Budget", summary: "The second-quarter budget was reviewed.", items: [{ label: "РЕШЕНИЕ", text: "The budget stays as it is.", at: "00:00:20" }] },
-    { number: 3, title: "Trade fair", summary: "The March trade fair was planned.", items: [{ label: "ЗАДАЧА", text: "Book the stand.", at: "00:00:31" }] },
+    { number: 3, title: "Trade fair", summary: "The March trade fair was planned.", items: [{ label: "ИНФОРМАЦИЯ", text: "The stand is booked early.", at: "00:00:31" }] },
   ],
   tasks: [
-    { number: 1, task: "Send the offer", owner: "Ivan", deadline: "26.12.2026 г.", point: 1, origin: "от срещата", at: "00:00:05" },
-    { number: 2, task: "Book the trade fair stand", owner: "Petar", deadline: "15.01.2027 г.", point: 3, origin: "от срещата", at: "00:00:31" },
+    { number: 1, task: "Send the offer", owners: ["Ivan"], deadline: "26.12.2026 г.", point: 1, origin: "от срещата", at: "00:00:05" },
+    { number: 2, task: "Book the trade fair stand", owners: ["Petar"], deadline: "15.01.2027 г.", point: 3, origin: "от срещата", at: "00:00:31" },
   ],
   questions: [{ point: "2", question: "Who approves the budget?" }],
 };

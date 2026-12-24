@@ -43,16 +43,20 @@ test.describe("/meetings/[id]/protocol: the protocol editor", () => {
     await added.locator("textarea").last().fill("The supplier may be late in January.");
     await look(page);
 
-    // Change an item's text, and remove another item.
+    // Change an item's text, then add another item and remove it.
     const offer = page.getByRole("region", { name: "Point 2" });
     await expect(offer.getByLabel("Point title")).toHaveValue("Offer");
     await offer.getByRole("group", { name: "Items" }).locator("textarea").first().fill("The offer goes out on Monday.");
+    await offer.getByRole("button", { name: "+ Add item" }).click();
+    await expect(offer.getByRole("group", { name: "Items" }).locator("textarea")).toHaveCount(2);
     await offer.getByRole("button", { name: "Remove", exact: true }).last().click();
     await expect(offer.getByRole("group", { name: "Items" }).locator("textarea")).toHaveCount(1);
 
     // Tasks: change owner and deadline, remove one, add one.
     const tasks = page.getByRole("region", { name: "Tasks" });
     await tasks.getByRole("textbox", { name: OWNER }).first().fill("Elena");
+    await tasks.getByRole("button", { name: "+ Add owner" }).first().click();
+    await tasks.getByRole("textbox", { name: OWNER }).nth(1).fill("Ivan");
     await tasks.getByRole("textbox", { name: DEADLINE }).first().fill("05.01.2027");
     await tasks.getByRole("button", { name: "Remove this task" }).nth(1).click();
     await tasks.getByRole("button", { name: "+ Add task" }).click();
@@ -64,13 +68,13 @@ test.describe("/meetings/[id]/protocol: the protocol editor", () => {
     await page.getByRole("button", { name: "Save changes" }).click();
     const body = (await patch).postDataJSON() as { protocol: any };
     expect(Object.keys(body)).toEqual(["protocol"]);
-    expect(Object.keys(body.protocol).sort()).toEqual(["date", "meetingType", "participants", "points", "questions", "tasks", "time"]);
+    expect(Object.keys(body.protocol).sort()).toEqual(["date", "meetingType", "participants", "points", "questions", "tasks", "time", "times"]);
     expect(body.protocol).toMatchObject({ meetingType: "Quarterly review", time: "11:30", participants: ["Maria", "Ivan", "Petar", "Elena"] });
     expect(body.protocol.points.map((p: { title: string }) => p.title)).toEqual(["Budget", "Offer", "Risks"]);
     expect(body.protocol.points[2].items).toMatchObject([{ label: "important", text: "The supplier may be late in January.", at: null }]);
-    expect(body.protocol.tasks.map((t: { task: string; owner: string }) => [t.task, t.owner])).toEqual([
-      ["Send the offer", "Elena"],
-      ["List the delivery risks", "Petar"],
+    expect(body.protocol.tasks.map((t: { task: string; owners: string[] }) => [t.task, t.owners])).toEqual([
+      ["Send the offer", ["Elena", "Ivan"]],
+      ["List the delivery risks", ["Petar"]],
     ]);
     // The task from point 1 (Offer) now points at point 2, where Offer moved.
     expect(body.protocol.tasks[0].point).toBe(2);
@@ -82,7 +86,7 @@ test.describe("/meetings/[id]/protocol: the protocol editor", () => {
     await expect(doc.locator("h2").first()).toHaveText("1. Budget");
     await expect(doc).toContainText("3. Risks");
     await expect(doc).not.toContainText("Trade fair");
-    await expect(doc).toContainText("Elena");
+    await expect(doc).toContainText("Elena, Ivan");
     await look(page, 2000);
     const saved = (await api(page, "GET", `/api/meetings/${id}`)).protocol;
     expect(saved.points.map((p: { title: string }) => p.title)).toEqual(["Budget", "Offer", "Risks"]);
