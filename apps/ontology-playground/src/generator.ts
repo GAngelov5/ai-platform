@@ -60,6 +60,16 @@ export interface Truth {
   rebates: { rebateNo: string; deadline: string; status: string }[];
   invoices: { invoiceNo: string; status: string; dueOn: string; orgName: string; matched: boolean }[];
   payments: { paymentId: string; matched: boolean }[];
+  /** Only the building-materials distributor has these. */
+  build?: BuildTruth;
+}
+
+export interface BuildTruth {
+  /** Customers by their canonical ERP code (a duplicate record merges into the first code). */
+  orgs: { code: string; name: string; eik: string | null; creditLimitEur: number }[];
+  invoices: { invoiceNo: string; code: string; open: boolean; dueOn: string; amountEur: number }[];
+  projects: { name: string; contractorCode: string | null; startOn: string }[];
+  deliveries: { deliveryNo: string; code: string; depot: string; promisedOn: string; deliveredOn: string | null }[];
 }
 
 export interface Dataset {
@@ -552,4 +562,153 @@ export function generateFert(today = DATASET_TODAY): Dataset {
     truth.visits.push({ id, date, branch: rep.region, orgName: acc.name, nextStepDue: null, interests: [{ sku: p.code, category: FERT_CATEGORY.get(p.group) ?? "fertilizer", level }] });
   }
   return { customerId: "cust_fert", scale: 1, tables: [settlements, crops, priceList, reps, accounts, visitLog], truth };
+}
+
+// ---------------------------------------------------------------------------
+// The building-materials distributor: a business none of the packs was made for.
+// ---------------------------------------------------------------------------
+
+const SETTLEMENTS_BUILD: [string, string, string][] = [
+  ["София", "1000", "София-град"], ["Пловдив", "4000", "Пловдив"], ["Варна", "9000", "Варна"], ["Бургас", "8000", "Бургас"],
+  ["Стара Загора", "6000", "Стара Загора"], ["Русе", "7000", "Русе"], ["Плевен", "5800", "Плевен"], ["Благоевград", "2700", "Благоевград"],
+  ["Перник", "2300", "Перник"], ["Пазарджик", "4400", "Пазарджик"], ["Асеновград", "4230", "Пловдив"], ["Несебър", "8230", "Бургас"],
+];
+/** City → the depot that serves it. */
+const DEPOT_OF = new Map([
+  ["София", "София"], ["Перник", "София"], ["Благоевград", "София"], ["Плевен", "София"],
+  ["Пловдив", "Пловдив"], ["Асеновград", "Пловдив"], ["Пазарджик", "Пловдив"], ["Стара Загора", "Пловдив"],
+  ["Варна", "Варна"], ["Русе", "Варна"], ["Бургас", "Бургас"], ["Несебър", "Бургас"],
+]);
+const BUILD_GROUPS = [
+  { group: "Цимент", prefix: "CEM", names: ["Цимент CEM II 42,5 25 кг", "Цимент CEM I 52,5 25 кг", "Цимент бял 25 кг", "Лепило за плочки C1"] },
+  { group: "Арматура", prefix: "ARM", names: ["Арматура Ф10 B500", "Арматура Ф12 B500", "Мрежа 15/15 Ф5", "Мрежа 20/20 Ф6"] },
+  { group: "Изолация", prefix: "IZO", names: ["EPS 80 5 см", "XPS 3 см", "Минерална вата 10 см", "Хидроизолация SBS 4 мм"] },
+  { group: "Гипсокартон", prefix: "GK", names: ["Гипсокартон 12,5 мм", "Профил CW 50", "Профил UW 50", "Шпакловка 20 кг"] },
+  { group: "Плочки", prefix: "PL", names: ["Гранитогрес 60×60", "Фаянс 25×40", "Теракота 33×33"] },
+  { group: "Дървен материал", prefix: "DM", names: ["Дъска иглолистна 25 мм", "Греда 10×10", "OSB 18 мм"] },
+];
+const COMPANY_A = ["Строй", "Монолит", "Градеж", "Бетон", "Конструкт", "Хоризонт", "Арка", "Основа", "Фасада", "Покрив", "Еко", "Триада", "Балкан", "Родопи", "Витоша", "Тракия", "Мега", "Профи"];
+const COMPANY_B = ["Инвест", "Билд", "Груп", "Инженеринг", "Холдинг", "Проект", "Строй"];
+const SUFFIX = ["ООД", "ЕООД", "АД"];
+const PROJECT_KIND = ["Жилищна сграда", "Офис сграда", "Склад", "Хотел", "Еднофамилна къща", "Търговски център", "Училище — ремонт"];
+const PHASES = ["Проектиране", "Груб строеж", "Довършителни работи"];
+const toBg = (iso: string) => `${iso.slice(8, 10)}.${iso.slice(5, 7)}.${iso.slice(0, 4)}`;
+
+/**
+ * A building-materials distributor with four depots. A local ERP (customers with
+ * credit limits, items, invoices, payments, deliveries, dates as dd.mm.yyyy) and
+ * the sales team's Excel sheet of construction projects, whose contractors are
+ * typed by hand. Quality problems: missing and mistyped ЕИК, a customer entered
+ * twice under two codes, contractors who are not customers yet, late deliveries.
+ */
+export function generateBuild(today = DATASET_TODAY): Dataset {
+  const rng = new Rng(41_017);
+  const build: BuildTruth = { orgs: [], invoices: [], projects: [], deliveries: [] };
+  const truth: Truth = { today, orgs: [], visits: [], products: [], machines: [], service: [], sales: [], deals: [], pos: [], rebates: [], invoices: [], payments: [], build };
+  const settlements = table("reference", "settlements", "ЕКАТТЕ (извадка)");
+  const customers = table("erp", "customers", "ERP · Клиенти");
+  const items = table("erp", "items", "ERP · Артикули");
+  const invoices = table("erp", "invoices", "ERP · Фактури");
+  const payments = table("erp", "payments", "ERP · Плащания");
+  const deliveries = table("erp", "deliveries", "ERP · Доставки");
+  const projects = table("register", "projects", "Excel · Обекти (търговски отдел)");
+  const matches = table("register", "paymentMatches", "Регистър · постъпления");
+
+  for (const [name, postcode, region] of SETTLEMENTS_BUILD) settlements.records.push({ id: name, fields: { name, postcode, region } });
+  const itemCodes: string[] = [];
+  for (const g of BUILD_GROUPS) {
+    g.names.forEach((name, i) => {
+      const code = `${g.prefix}-${pad(i + 1, 3)}`;
+      itemCodes.push(code);
+      items.records.push({ id: code, fields: { code, name, group: g.group, unit: g.group === "Цимент" ? "чувал" : "бр.", price: rng.int(3, 90) } });
+      truth.products.push({ sku: code, name, category: g.prefix });
+    });
+  }
+
+  // Customers. One company is entered twice (same ЕИК, a second code): identity merges it.
+  const orgs: { code: string; name: string; city: string; eik: string | null }[] = [];
+  const usedNames = new Set<string>();
+  // Names are unique without the legal form, so only the deliberate duplicate looks like one.
+  const uniqueName = (b: readonly string[]): string => {
+    for (let tries = 0; tries < 10_000; tries++) {
+      const stem = `${rng.pick(COMPANY_A)} ${rng.pick(b)}`;
+      if (usedNames.has(stem)) continue;
+      usedNames.add(stem);
+      return `${stem} ${rng.pick(SUFFIX)}`;
+    }
+    throw new Error("generator: ran out of company names");
+  };
+  while (orgs.length < 150) {
+    const name = uniqueName([...COMPANY_B, "Монтаж", "Бау", "Системс", "Консулт"]);
+    const code = `C${10_001 + orgs.length}`;
+    const [city = "София"] = rng.pick(SETTLEMENTS_BUILD);
+    const eik = makeEik(rng);
+    const r = rng.next();
+    const eikField = r < 0.08 ? "" : r < 0.11 ? `${eik.slice(0, 8)}${(Number(eik.slice(8)) + 1) % 10}` : rng.chance(0.5) ? `BG${eik}` : eik;
+    const validEik = r < 0.11 ? null : eik;
+    const creditLimitEur = rng.pick([5_000, 10_000, 20_000, 30_000, 50_000]);
+    orgs.push({ code, name, city, eik: validEik });
+    customers.records.push({ id: code, fields: { code, name, eik: eikField, city, creditLimit: creditLimitEur, paymentTerms: rng.pick([0, 15, 30, 45, 60]), salesperson: `${rng.pick(FIRST)} ${rng.pick(LAST)}` } });
+    build.orgs.push({ code, name, eik: validEik, creditLimitEur });
+  }
+  const twin = orgs.find((o) => o.eik !== null);
+  if (twin !== undefined) {
+    customers.records.push({ id: "C19001", fields: { code: "C19001", name: twin.name.replace(/ (ООД|ЕООД|АД)$/, " - $1"), eik: twin.eik ?? "", city: twin.city, creditLimit: 5_000, paymentTerms: 0, salesperson: "" } });
+  }
+  const codeOf = (i: number) => (twin !== undefined && orgs[i]?.code === twin.code && rng.chance(0.3) ? "C19001" : (orgs[i]?.code ?? "C10001"));
+  const canonical = (code: string) => (code === "C19001" && twin !== undefined ? twin.code : code);
+
+  // Invoices: about a fifth still open, some of those overdue.
+  for (let i = 0; i < 1_200; i++) {
+    const oi = rng.int(0, orgs.length - 1);
+    const code = codeOf(oi);
+    const issued = addDays(today, -rng.int(0, 300));
+    const dueOn = addDays(issued, rng.pick([15, 30, 45, 60]));
+    const r = rng.next();
+    const status = r < 0.03 ? "Анулирана" : dueOn > today ? (rng.chance(0.7) ? "Неплатена" : "Платена") : rng.chance(0.12) ? "Неплатена" : "Платена";
+    const invoiceNo = `F${pad(2_000_000 + i, 10)}`;
+    const amountEur = rng.int(200, 18_000);
+    invoices.records.push({ id: invoiceNo, fields: { number: invoiceNo, customer: code, date: toBg(issued), due: toBg(dueOn), amount: amountEur, status } });
+    build.invoices.push({ invoiceNo, code: canonical(code), open: status === "Неплатена", dueOn, amountEur });
+    truth.invoices.push({ invoiceNo, status: status === "Неплатена" ? "open" : status === "Платена" ? "paid" : "cancelled", dueOn, orgName: orgs[oi]?.name ?? "", matched: false });
+  }
+  // Payments for some paid invoices; a third already matched in the register.
+  const paid = build.invoices.filter((x) => !x.open).slice(0, 400);
+  paid.forEach((inv, i) => {
+    const org = orgs.find((o) => o.code === inv.code);
+    const paymentId = `BS-${pad(i + 1, 6)}`;
+    payments.records.push({ id: paymentId, fields: { id: paymentId, date: toBg(addDays(inv.dueOn, -rng.int(0, 10))), amount: inv.amountEur, payerName: (org?.name ?? "").toUpperCase(), payerEik: org?.eik ?? "", reference: `Плащане по ф-ра ${inv.invoiceNo}` } });
+    const matched = i % 3 === 0;
+    if (matched) matches.records.push({ id: `row${pad(i, 5)}`, fields: { paymentId, invoiceNo: inv.invoiceNo, matchedBy: "Росица Енчева", matchedOn: today, note: "", idempotencyKey: `seed-${paymentId}` } });
+    truth.payments.push({ paymentId, matched });
+  });
+
+  // Deliveries over the last year. About one in six is late; a few promised ones are still open.
+  for (let i = 0; i < 1_500; i++) {
+    const oi = rng.int(0, orgs.length - 1);
+    const org = orgs[oi];
+    if (org === undefined) continue;
+    // A third of the customers bought nothing in the last 150 days: they are the ones that drift away.
+    const quiet = oi % 3 === 0;
+    const promisedOn = addDays(today, quiet ? -rng.int(150, 365) : -rng.int(-10, 365));
+    const late = rng.chance(0.17);
+    const delay = late ? rng.int(1, 6) : 0;
+    const deliveredOn = addDays(promisedOn, delay) > today ? null : addDays(promisedOn, delay);
+    const deliveryNo = `DL-${pad(50_000 + i, 6)}`;
+    const depot = DEPOT_OF.get(org.city) ?? "София";
+    deliveries.records.push({ id: deliveryNo, fields: { number: deliveryNo, customer: codeOf(oi), depot, item: rng.pick(itemCodes), promised: toBg(promisedOn), delivered: deliveredOn === null ? "" : toBg(deliveredOn) } });
+    build.deliveries.push({ deliveryNo, code: canonical(codeOf(oi)), depot, promisedOn, deliveredOn });
+  }
+
+  // The sales team's sheet of construction projects. 15% of contractors are not customers yet.
+  for (let i = 0; i < 140; i++) {
+    const prospect = rng.chance(0.15);
+    const org = prospect ? undefined : rng.pick(orgs);
+    const contractor = org?.name ?? uniqueName(["Девелопмънт", "Имоти", "Терем", "Резиденс", "Парк"]);
+    const startOn = addDays(today, rng.int(-200, 120));
+    const name = `${rng.pick(PROJECT_KIND)}, ${org?.city ?? rng.pick(SETTLEMENTS_BUILD)[0]} — ${pad(i + 1, 3)}`;
+    projects.records.push({ id: `r${pad(i + 2, 3)}`, fields: { "Обект": name, "Изпълнител": contractor, "Град": org?.city ?? "", "Начало": toExcel(startOn), "Фаза": rng.pick(PHASES), "Прогноза EUR": rng.int(5, 400) * 1000 } });
+    build.projects.push({ name, contractorCode: org?.code ?? null, startOn });
+  }
+  return { customerId: "cust_build", scale: 1, tables: [settlements, customers, items, invoices, payments, deliveries, projects, matches], truth };
 }

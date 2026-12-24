@@ -1,0 +1,113 @@
+valueMaps:
+  invoiceStatus: { Неплатена: open, Платена: paid, Анулирана: cancelled }
+  itemGroup: { Цимент: CEM, Арматура: ARM, Изолация: IZO, Гипсокартон: GK, Плочки: PL, Дървен материал: DM }
+
+mappings:
+  - id: settlements
+    source: reference
+    from: { entity: settlements }
+    sourceKey: id
+    type: Settlement
+    identity: { matchOn: [{ sourceKey: true }, { key: name }], onNoMatch: create }
+    properties: { name: fields.name, postcode: fields.postcode, region: fields.region }
+
+  - id: erp-items
+    source: erp
+    from: { entity: items }
+    sourceKey: fields.code
+    type: Product
+    identity: { matchOn: [{ sourceKey: true }, { key: sku }], onNoMatch: create }
+    properties:
+      sku: fields.code
+      name: fields.name
+      category: mapValue("itemGroup", fields.group)
+      listPriceEur: fields.price
+
+  # The ERP has a customer twice under two codes with the same ЕИК: the second record merges.
+  - id: erp-customers
+    source: erp
+    from: { entity: customers }
+    sourceKey: fields.code
+    type: Organization
+    identity: { matchOn: [{ sourceKey: true }, { key: eik }], onNoMatch: create }
+    properties:
+      legalName: trim(fields.name)
+      eik: normalizeEik(fields.eik)
+      creditLimitEur: fields.creditLimit
+      paymentTermsDays: fields.paymentTerms
+    links:
+      in: { type: Settlement, via: { key: { name: fields.city } } }
+
+  - id: erp-invoices
+    source: erp
+    from: { entity: invoices }
+    sourceKey: fields.number
+    type: Invoice
+    identity: { matchOn: [{ sourceKey: true }], onNoMatch: create }
+    properties:
+      invoiceNo: fields.number
+      kind: '"final"'
+      issuedOn: bgDate(fields.date)
+      dueOn: bgDate(fields.due)
+      status: mapValue("invoiceStatus", fields.status)
+      amountEur: fields.amount
+    links:
+      billTo: { type: Organization, via: { source: erp, entity: customers, sourceKey: fields.customer } }
+
+  - id: erp-payments
+    source: erp
+    from: { entity: payments }
+    sourceKey: fields.id
+    type: Payment
+    identity: { matchOn: [{ sourceKey: true }], onNoMatch: create }
+    properties:
+      paymentId: fields.id
+      bookedOn: bgDate(fields.date)
+      amountEur: fields.amount
+      reference: fields.reference
+      payerName: fields.payerName
+      payerEik: normalizeEik(fields.payerEik)
+    links:
+      paidBy: { type: Organization, via: { key: { eik: normalizeEik(fields.payerEik) } } }
+
+  - id: register-payment-matches
+    source: register
+    from: { entity: paymentMatches }
+    sourceKey: fields.paymentId
+    type: Payment
+    identity: { matchOn: [{ key: paymentId }], onNoMatch: skip }
+    properties: { paymentId: fields.paymentId }
+    links:
+      settles: { type: Invoice, via: { key: { invoiceNo: fields.invoiceNo } } }
+
+  - id: erp-deliveries
+    source: erp
+    from: { entity: deliveries }
+    sourceKey: fields.number
+    type: Delivery
+    identity: { matchOn: [{ sourceKey: true }], onNoMatch: create }
+    properties:
+      deliveryNo: fields.number
+      depot: fields.depot
+      promisedOn: bgDate(fields.promised)
+      deliveredOn: bgDate(fields.delivered)
+      daysLate: daysBetween(bgDate(fields.promised), coalesce(bgDate(fields.delivered), today()))
+    links:
+      to: { type: Organization, via: { source: erp, entity: customers, sourceKey: fields.customer } }
+      ofProduct: { type: Product, via: { source: erp, entity: items, sourceKey: fields.item } }
+
+  # The contractor is typed by hand: it links only when it is spelled as the customer's legal name.
+  - id: excel-projects
+    source: register
+    from: { entity: projects }
+    sourceKey: id
+    type: Project
+    identity: { matchOn: [{ sourceKey: true }], onNoMatch: create }
+    properties:
+      name: fields["Обект"]
+      startOn: excelSerialToDate(fields["Начало"])
+      phase: fields["Фаза"]
+      forecastEur: fields["Прогноза EUR"]
+    links:
+      contractor: { type: Organization, via: { key: { legalName: 'trim(fields["Изпълнител"])' } } }
+      in: { type: Settlement, via: { key: { name: 'fields["Град"]' } } }

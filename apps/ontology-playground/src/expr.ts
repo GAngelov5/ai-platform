@@ -234,6 +234,18 @@ export const FUNCTIONS = new Map<string, Fn>([
     const s = str(v);
     return s !== null && /^\d{8}$/.test(s) ? `${s.slice(0, 4)}-${s.slice(4, 6)}-${s.slice(6, 8)}` : null;
   }],
+  // dd.mm.yyyy, as local Bulgarian ERPs export dates.
+  ["bgDate", ([v]) => {
+    const m = /^(\d{2})\.(\d{2})\.(\d{4})$/.exec(str(v) ?? "");
+    return m === null ? null : `${m[3] ?? ""}-${m[2] ?? ""}-${m[1] ?? ""}`;
+  }],
+  // Whole days from the first ISO date to the second (negative when the second is earlier).
+  ["daysBetween", ([a, b]) => {
+    const x = str(a);
+    const y = str(b);
+    if (x === null || y === null) return null;
+    return Math.round((Date.parse(`${y}T00:00:00Z`) - Date.parse(`${x}T00:00:00Z`)) / DAY);
+  }],
   ["isoDate", ([v]) => {
     const s = str(v);
     return s !== null && /^\d{4}-\d{2}-\d{2}/.test(s) ? s.slice(0, 10) : null;

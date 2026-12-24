@@ -89,3 +89,7 @@ svg text { font: 11px system-ui, sans-serif; fill: var(--ink); }
 .kv { display: grid; grid-template-columns: max-content 1fr; gap: 3px 12px; }
 .kv .k { color: var(--muted); }
 a { color: var(--accent); cursor: pointer; }
+.lang-switch { display: inline-flex; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+.lang-switch button { font: inherit; font-size: 12px; border: 0; background: var(--panel); color: var(--muted); padding: 3px 8px; cursor: pointer; }
+.lang-switch button + button { border-left: 1px solid var(--line); }
+.lang-switch button.active { background: var(--accent); color: #fff; }

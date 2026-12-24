@@ -1,0 +1,49 @@
+# Onboarding of the building-materials distributor: what the business is, what it asked, and why.
+# The questions with a query are competency questions (src/competency.ts, B1–B6); B4 has none yet.
+business:
+  industry: { en: Building-materials distribution, bg: Дистрибуция на строителни материали }
+  summary:
+    en: About 150 trade customers (builders, contractors, developers), four depots, a local ERP and an Excel sheet of construction projects kept by the sales team.
+    bg: Около 150 фирмени клиенти (строители, изпълнители, инвеститори), четири склада, локален ERP и Excel таблица със строителни обекти, която води търговският отдел.
+  systems:
+    - name: ERP
+      source: erp
+      entities: [customers, items, invoices, payments, deliveries]
+      note: { en: "The facts: customers with credit limits, invoices, payments, deliveries. Dates as dd.mm.yyyy.", bg: "Фактите: клиенти с кредитни лимити, фактури, плащания, доставки. Датите са дд.мм.гггг." }
+    - name: Excel · Обекти
+      source: register
+      entities: [projects]
+      note: { en: "The sales team's sheet of construction projects. The contractor is typed by hand.", bg: "Таблицата на търговците със строителни обекти. Изпълнителят се пише на ръка." }
+    - name: Регистър · постъпления
+      source: register
+      entities: [paymentMatches]
+      note: { en: "Which payment settles which invoice. Was a spreadsheet.", bg: "Кое плащане коя фактура погасява. Беше Excel." }
+  pains:
+    - { en: "Overdue money: goods keep leaving for customers who have not paid, because nobody connects the invoice list with the new projects.", bg: "Просрочени вземания: стоката продължава да излиза към клиенти, които не са платили, защото никой не свързва фактурите с новите обекти." }
+    - { en: "Lost projects: a contractor starts a new site and buys from a competitor, and sales learns it too late.", bg: "Изпуснати обекти: изпълнител започва нов обект и купува от конкурент, а търговците научават твърде късно." }
+    - { en: "Late deliveries: each depot finds out about delays from angry calls.", bg: "Закъснели доставки: всеки склад научава за закъсненията от ядосани обаждания." }
+    - { en: "Credit risk: limits live in the ERP, open balances in another report; nobody sees both.", bg: "Кредитен риск: лимитите са в ERP, откритите салда в друга справка; никой не вижда двете заедно." }
+
+questions:
+  - id: B1
+    owner: rositsa
+    why: { en: "Collect before shipping again: a customer with overdue invoices and a new site is about to order.", bg: "Да се събере преди следващата доставка: клиент с просрочени фактури и нов обект скоро ще поръча." }
+  - id: B2
+    owner: boris
+    why: { en: "A contractor who starts a site and has not bought from us lately is buying elsewhere.", bg: "Изпълнител, който започва обект и не е купувал скоро от нас, купува другаде." }
+  - id: B3
+    owner: dimitar
+    why: { en: "Call the customer before they call you.", bg: "Да се обадим на клиента преди той да се обади." }
+  - id: B4
+    owner: rositsa
+    question: { en: "Which customers are above 80% of their credit limit?", bg: "Кои клиенти са над 80% от кредитния си лимит?" }
+    why: { en: "Stop the order that would break the limit, not the one after.", bg: "Да се спре поръчката, която ще надхвърли лимита, а не следващата." }
+    blocked:
+      en: "Needs the sum of open invoice amounts per customer and a comparison of two properties. Derived properties today are exists, max and count, and conditions compare a property with a value: a metamodel change (sum, ratio), not a model change."
+      bg: "Трябва сума на откритите фактури по клиент и сравнение на две свойства. Днес изчислимите свойства са exists, max и count, а условията сравняват свойство със стойност: промяна в метамодела (сума, отношение), не в модела."
+  - id: B5
+    owner: kalin
+    why: { en: "Credit limits are confidential: a rep must not see them.", bg: "Кредитните лимити са поверителни: търговец не бива да ги вижда." }
+  - id: B6
+    owner: dimitar
+    why: { en: "Each dispatcher sees only their depot.", bg: "Всеки диспечер вижда само своя склад." }

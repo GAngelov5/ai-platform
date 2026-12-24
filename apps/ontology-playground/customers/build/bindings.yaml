@@ -1,0 +1,15 @@
+bindings:
+  - action: matchPayment
+    effect:
+      connector: register
+      operation: appendRow
+      target: { entity: paymentMatches }
+      fields:
+        paymentId: prop(params.payment, "paymentId")
+        invoiceNo: prop(params.invoice, "invoiceNo")
+        matchedBy: user.name
+        matchedOn: today
+        note: coalesce(params.note, "")
+        idempotencyKey: key
+      idempotencyField: idempotencyKey
+    refresh: { mapping: register-payment-matches }

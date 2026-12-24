@@ -1,0 +1,61 @@
+# Customer extension for the building-materials distributor. Reuses core, bg, field-sales and finance
+# as they are; what no pack has (construction projects, deliveries, credit limits) is added here.
+# Project and Delivery are candidates for a "building materials" pack when a second distributor comes.
+customer: cust_build
+extends: [core@1, bg@1, field-sales@1, finance@1]
+
+groups:
+  - { id: customer.dispatcher, label: { en: Depot dispatcher, bg: Диспечер на склад } }
+
+codeLists:
+  ProductCategory: { add: [CEM, ARM, IZO, GK, PL, DM] }
+
+types:
+  Project:
+    kind: thing
+    label: { en: Construction project, bg: Строителен обект }
+    description:
+      en: A construction site the sales team follows, from their Excel sheet. The contractor is typed by hand.
+      bg: Строителен обект, който търговците следят в Excel. Изпълнителят се пише на ръка.
+    key: [name]
+    visibleTo: [field-sales.rep, field-sales.manager, finance.accountant]
+    properties:
+      name: { type: string, indexed: true, required: true, label: { en: Project, bg: Обект } }
+      startOn: { type: date, indexed: true, label: { en: Starts on, bg: Начало } }
+      phase: { type: string, indexed: true, label: { en: Phase, bg: Фаза } }
+      forecastEur: { type: number, classification: confidential, visibleTo: [field-sales.manager], label: { en: Forecast (EUR), bg: Прогноза (EUR) } }
+    links:
+      contractor: { to: Organization, label: { en: contractor, bg: изпълнител } }
+      in: { to: Settlement, label: { en: in, bg: в } }
+
+  Delivery:
+    kind: event
+    label: { en: Delivery, bg: Доставка }
+    description:
+      en: A delivery from a depot to a customer, from the ERP. Late when delivered after the promised day, or still open past it.
+      bg: Доставка от склад до клиент, от ERP. Закъсняла е, ако е доставена след обещания ден или още не е.
+    key: [deliveryNo]
+    visibleTo: [customer.dispatcher, field-sales.manager]
+    rows:
+      - { groups: [customer.dispatcher], where: { depot: { in: $user.branches } } }
+    properties:
+      deliveryNo: { type: string, indexed: true, required: true, label: { en: Delivery no., bg: Номер } }
+      depot: { type: string, indexed: true, label: { en: Depot, bg: Склад } }
+      promisedOn: { type: date, indexed: true, label: { en: Promised on, bg: Обещана за } }
+      deliveredOn: { type: date, indexed: true, label: { en: Delivered on, bg: Доставена на } }
+      daysLate: { type: number, indexed: true, label: { en: Days late, bg: Дни закъснение } }
+    links:
+      to: { to: Organization, label: { en: delivered to, bg: до } }
+      ofProduct: { to: Product, label: { en: main item, bg: основен артикул } }
+
+extend:
+  Organization:
+    properties:
+      creditLimitEur: { type: number, classification: confidential, visibleTo: [finance.accountant], label: { en: Credit limit (EUR), bg: Кредитен лимит (EUR) } }
+      paymentTermsDays: { type: number, label: { en: Payment terms (days), bg: Срок на плащане (дни) } }
+    derived:
+      lastDeliveryOn:
+        fn: max
+        over: { from: Delivery, link: to }
+        property: deliveredOn
+        label: { en: Last delivery, bg: Последна доставка }

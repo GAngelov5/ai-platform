@@ -225,7 +225,7 @@ class Compiler {
   }
 }
 
-const TITLE_PROPS = ["legalName", "name", "dealNo", "poNumber", "invoiceNo", "paymentId", "orderNo", "serialNo", "rebateNo", "requestNo", "documentNo", "receiptNo"];
+const TITLE_PROPS = ["legalName", "name", "dealNo", "poNumber", "invoiceNo", "paymentId", "orderNo", "serialNo", "rebateNo", "requestNo", "documentNo", "receiptNo", "deliveryNo"];
 export function titleOf(type: string, doc: { [k: string]: Json }): string {
   for (const p of TITLE_PROPS) {
     const v = doc[p];

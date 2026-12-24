@@ -3,33 +3,37 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Онтология — площадка</title>
+    <title data-bg="Онтология — площадка" data-en="Ontology playground">Онтология — площадка</title>
     <link rel="stylesheet" href="/style.css" />
   </head>
   <body>
     <header>
       <div class="brand">
-        <strong>Онтология — площадка</strong>
-        <span class="muted">ядро → пакети → клиент · синтетични данни · PGlite (Postgres 18 в WASM)</span>
+        <strong data-bg="Онтология — площадка" data-en="Ontology playground">Онтология — площадка</strong>
+        <span class="muted" data-bg="ядро → пакети → клиент · синтетични данни · PGlite (Postgres 18 в WASM)" data-en="core → packs → customer · synthetic data · PGlite (Postgres 18 in WASM)">ядро → пакети → клиент · синтетични данни · PGlite (Postgres 18 в WASM)</span>
       </div>
       <div class="controls">
-        <label>Клиент <select id="customer"></select></label>
-        <label>Действам като <select id="persona"></select></label>
+        <label><span data-bg="Клиент" data-en="Customer">Клиент</span> <select id="customer"></select></label>
+        <label><span data-bg="Действам като" data-en="Acting as">Действам като</span> <select id="persona"></select></label>
         <span id="persona-groups" class="chips"></span>
+        <span id="lang" class="lang-switch" role="group" aria-label="Език / Language">
+          <button type="button" data-lang="bg">BG</button><button type="button" data-lang="en">EN</button>
+        </span>
       </div>
     </header>
     <nav id="tabs">
-      <button data-tab="overview" class="active">Общ преглед</button>
-      <button data-tab="schema">Схема</button>
-      <button data-tab="sources">Източници и синхронизация</button>
-      <button data-tab="query">Заявки</button>
-      <button data-tab="actions">Действия</button>
-      <button data-tab="evals">Оценки</button>
-      <button data-tab="events">Събития и одит</button>
-      <button data-tab="security">Сигурност</button>
-      <button data-tab="scale">Мащаб</button>
+      <button data-tab="onboarding" class="active" data-bg="Въвеждане на бизнес" data-en="Onboarding a business">Въвеждане на бизнес</button>
+      <button data-tab="overview" data-bg="Общ преглед" data-en="Overview">Общ преглед</button>
+      <button data-tab="schema" data-bg="Схема" data-en="Schema">Схема</button>
+      <button data-tab="sources" data-bg="Източници и синхронизация" data-en="Sources &amp; sync">Източници и синхронизация</button>
+      <button data-tab="query" data-bg="Заявки" data-en="Query">Заявки</button>
+      <button data-tab="actions" data-bg="Действия" data-en="Actions">Действия</button>
+      <button data-tab="evals" data-bg="Оценки" data-en="Evals">Оценки</button>
+      <button data-tab="events" data-bg="Събития и одит" data-en="Events &amp; audit">Събития и одит</button>
+      <button data-tab="security" data-bg="Сигурност" data-en="Security">Сигурност</button>
+      <button data-tab="scale" data-bg="Мащаб" data-en="Scale">Мащаб</button>
     </nav>
-    <main id="main"><p class="muted">Зареждане…</p></main>
+    <main id="main"><p class="muted">Зареждане… / Loading…</p></main>
     <div id="drawer" class="drawer hidden"></div>
     <div id="toast" class="toast hidden"></div>
     <script type="module" src="/app.js"></script>

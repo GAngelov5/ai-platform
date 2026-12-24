@@ -151,6 +151,8 @@ export type PackFile = z.infer<typeof PackFileSchema>;
 export const CustomerSchemaFileSchema = z.strictObject({
   customer: z.string(),
   extends: z.array(z.string().regex(/^[a-z][a-z0-9-]*@\d+$/, "must look like pack@major")).min(1),
+  /** Roles only this customer has (a depot dispatcher at a distributor). Ids start with "customer.". */
+  groups: z.array(z.strictObject({ id: z.string().regex(/^customer\.[a-z][a-z0-9-]*$/, "must look like customer.role"), label: LabelSchema })).default([]),
   codeLists: z.record(IdentSchema, z.strictObject({ add: z.array(z.string()).min(1) })).default({}),
   types: z.record(IdentSchema, TypeDefSchema).default({}),
   extend: z.record(IdentSchema, ExtendDefSchema).default({}),
@@ -182,7 +184,7 @@ export const CustomerFileSchema = z.strictObject({
 });
 export type CustomerFile = z.infer<typeof CustomerFileSchema>;
 
-export const SourceNameSchema = z.enum(["airtable", "sap", "register", "reference"]);
+export const SourceNameSchema = z.enum(["airtable", "sap", "erp", "register", "reference"]);
 export type SourceName = z.infer<typeof SourceNameSchema>;
 
 const ViaSchema = z.union([

@@ -1,0 +1,34 @@
+# Synthetic customer: a building-materials distributor with four depots. Every name and number is made up.
+id: cust_build
+name: Строймат Дистрибуция ЕООД
+description:
+  en: A building-materials distributor with four depots. A local ERP holds customers, credit limits, invoices and deliveries; the sales team tracks construction projects in an Excel sheet.
+  bg: Дистрибутор на строителни материали с четири склада. Локален ERP държи клиенти, кредитни лимити, фактури и доставки; търговците следят строителните обекти в Excel.
+
+groupMap:
+  SM-Finance: [finance.accountant]
+  SM-Sales-Managers: [field-sales.manager]
+  SM-Sales: [field-sales.rep]
+  SM-Dispatch: [customer.dispatcher]
+  SM-IT: [platform.admin]
+
+personas:
+  - { id: rositsa, name: Росица Енчева, title: { en: Accountant, bg: Счетоводител }, directoryGroups: [SM-Finance] }
+  - id: boris
+    name: Борис Желев
+    title: { en: Sales manager, bg: Мениджър продажби }
+    directoryGroups: [SM-Sales-Managers]
+    attributes: { branches: [София, Пловдив, Варна, Бургас] }
+  - { id: kalin, name: Калин Русев, title: { en: "Sales rep, Sofia", bg: "Търговец, София" }, directoryGroups: [SM-Sales], attributes: { branches: [София], regions: [София-град] } }
+  - { id: dimitar, name: Димитър Ганчев, title: { en: "Dispatcher, Plovdiv depot", bg: "Диспечер, склад Пловдив" }, directoryGroups: [SM-Dispatch], attributes: { branches: [Пловдив] } }
+  - { id: it, name: ИТ администратор, title: { en: IT admin (no content access), bg: ИТ администратор (без достъп до съдържание) }, directoryGroups: [SM-IT] }
+
+syncOrder:
+  - settlements
+  - erp-items
+  - erp-customers
+  - erp-invoices
+  - erp-payments
+  - register-payment-matches
+  - erp-deliveries
+  - excel-projects

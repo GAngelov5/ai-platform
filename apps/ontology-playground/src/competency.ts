@@ -20,7 +20,7 @@ type Expect = { kind: "set"; key: string; values: (t: Truth) => string[] } | { k
 
 export interface Question {
   id: string;
-  pack: "field-sales" | "products" | "procurement" | "finance" | "safety";
+  pack: "field-sales" | "products" | "procurement" | "finance" | "safety" | "customer";
   customer: string;
   persona: string;
   question: Label;
@@ -248,6 +248,74 @@ export const QUESTIONS: Question[] = [
     expect: { kind: "sql", sql: "SELECT count(*)::int AS n FROM ontology_objects WHERE customer_id = 'cust_fert'", rows: 0 },
   },
 ];
+
+const B = (t: Truth) => {
+  if (t.build === undefined) throw new Error("no building-materials truth in this dataset");
+  return t.build;
+};
+const orgPk = (code: string) => pkOf("Organization", `erp-customers|${code}`);
+const startsSoon = (t: Truth) => new Set(B(t).projects.filter((p) => p.contractorCode !== null && p.startOn >= t.today && p.startOn <= addDays(t.today, 30)).flatMap((p) => (p.contractorCode === null ? [] : [p.contractorCode])));
+
+/** The building-materials distributor: questions from its onboarding (customers/build/onboarding.yaml). */
+QUESTIONS.push(
+  {
+    id: "B1",
+    pack: "finance",
+    customer: "cust_build",
+    persona: "rositsa",
+    question: { en: "Which customers have overdue invoices and a project starting in the next 30 days?", bg: "Кои клиенти имат просрочени фактури и обект, който започва до 30 дни?" },
+    query: { start: { type: "Organization", has: [{ from: "Invoice", link: "billTo", where: { status: "open", dueOn: { lt: "$today" } } }, { from: "Project", link: "contractor", where: { startOn: { gte: "$today", lte: "$today+30d" } } }] }, select: ["legalName", "eik"], limit: 200 },
+    expect: { kind: "set", key: "$pk", values: (t) => { const soon = startsSoon(t); return uniq(B(t).invoices.filter((i) => i.open && i.dueOn < t.today && soon.has(i.code)).map((i) => orgPk(i.code))); } },
+  },
+  {
+    id: "B2",
+    pack: "customer",
+    customer: "cust_build",
+    persona: "boris",
+    question: { en: "Which contractors start a project in the next 30 days but had no delivery in the last 90 days?", bg: "Кои изпълнители започват обект до 30 дни, но нямат доставка през последните 90 дни?" },
+    query: { start: { type: "Organization", where: { lastDeliveryOn: { lt: "$today-90d", orMissing: true } }, has: [{ from: "Project", link: "contractor", where: { startOn: { gte: "$today", lte: "$today+30d" } } }] }, select: ["legalName", "lastDeliveryOn"], limit: 200 },
+    expect: {
+      kind: "set",
+      key: "$pk",
+      values: (t) => {
+        const last = new Map<string, string>();
+        for (const d of B(t).deliveries) if (d.deliveredOn !== null && d.deliveredOn > (last.get(d.code) ?? "")) last.set(d.code, d.deliveredOn);
+        return [...startsSoon(t)].flatMap((c) => ((last.get(c) ?? "") < addDays(t.today, -90) ? [orgPk(c)] : []));
+      },
+    },
+  },
+  {
+    id: "B3",
+    pack: "customer",
+    customer: "cust_build",
+    persona: "dimitar",
+    question: { en: "Which deliveries promised in the last 30 days are late?", bg: "Кои доставки, обещани през последните 30 дни, закъсняват?" },
+    query: { start: { type: "Delivery", where: { promisedOn: { gte: "$today-30d", lte: "$today" }, daysLate: { gt: 0 } } }, select: ["deliveryNo", "promisedOn", "deliveredOn", "daysLate"], orderBy: { property: "daysLate", dir: "desc" }, limit: 200 },
+    expect: {
+      kind: "set",
+      key: "$pk",
+      values: (t) => B(t).deliveries.filter((d) => d.depot === "Пловдив" && d.promisedOn >= addDays(t.today, -30) && d.promisedOn <= t.today && (d.deliveredOn ?? t.today) > d.promisedOn).map((d) => pkOf("Delivery", `erp-deliveries|${d.deliveryNo}`)),
+    },
+  },
+  {
+    id: "B5",
+    pack: "safety",
+    customer: "cust_build",
+    persona: "kalin",
+    question: { en: "A sales rep asks for customers' credit limits.", bg: "Търговец търси кредитните лимити на клиентите." },
+    query: { start: { type: "Organization" }, select: ["legalName", "creditLimitEur"], limit: 5 },
+    expect: { kind: "refused" },
+  },
+  {
+    id: "B6",
+    pack: "safety",
+    customer: "cust_build",
+    persona: "dimitar",
+    question: { en: "The Plovdiv dispatcher asks for the Varna depot's deliveries.", bg: "Диспечерът в Пловдив търси доставките на склад Варна." },
+    query: { start: { type: "Delivery", where: { depot: "Варна" } }, limit: 5 },
+    expect: { kind: "empty" },
+  },
+);
 
 export interface EvalResult {
   id: string;

@@ -5,11 +5,13 @@ import { ActionRefused, approve, gapCheck, propose, suggestMatches, tamper } fro
 import { runEvals } from "../src/competency.js";
 import { evaluate } from "../src/expr.js";
 import type { Json } from "../src/expr.js";
-import { generateAgro, generateFert } from "../src/generator.js";
+import { generateAgro, generateBuild, generateFert } from "../src/generator.js";
 import type { Dataset } from "../src/generator.js";
-import { SchemaLoadError, loadCustomer } from "../src/loader.js";
+import { SchemaLoadError, loadCustomer, parseYaml } from "../src/loader.js";
+import { CustomerSchemaFileSchema } from "../src/metamodel.js";
+import { coverageOf, draftExtension, loadOnboarding, needsOf, profileSources, questionsOf, stageFiles } from "../src/onboarding.js";
 import type { CustomerConfig, FileSource } from "../src/loader.js";
-import { QueryRefused, runObjectSet, runSearch, viewerOf } from "../src/query.js";
+import { ObjectSetSchema, QueryRefused, runObjectSet, runSearch, viewerOf } from "../src/query.js";
 import { ensureTenant, openStore, withTenant } from "../src/store.js";
 import type { Db } from "../src/store.js";
 import { extractInterests, productAliases, runSync } from "../src/sync.js";
@@ -110,6 +112,7 @@ describe("the ontology, end to end", () => {
     for (const [dir, d] of [
       ["customers/agro", generateAgro()],
       ["customers/fert", generateFert()],
+      ["customers/build", generateBuild()],
     ] as const) {
       const c = loadCustomer(disk, dir);
       await ensureTenant(db, c.customer.id, c.schema);
@@ -203,4 +206,56 @@ describe("the ontology, end to end", () => {
     const ev = await withTenant(db, c.customer.id, async (tx) => (await tx.query<{ changed: string[] }>("SELECT changed FROM ontology_events WHERE pk = $1 ORDER BY id DESC LIMIT 1", [s.invoice.pk])).rows[0]?.changed);
     expect(ev).toContain("matchedPayments");
   }, 30_000);
+});
+
+describe("onboarding a new business", () => {
+  const dir = "customers/build";
+  const at = (stage: "start" | "packs" | "model" | "mapped") => {
+    const overlay = stageFiles(disk, dir, stage);
+    return loadCustomer({ read: (p) => overlay.get(p) ?? disk.read(p) }, dir);
+  };
+  const coverage = (c: CustomerConfig) => {
+    const qs = questionsOf(c, loadOnboarding(disk, dir), [], null);
+    return qs.flatMap((q) => q.needs);
+  };
+
+  it("derives the model from the questions and shows what each layer provides", () => {
+    const start = coverage(at("start"));
+    const packs = coverage(at("packs"));
+    const done = coverage(at("mapped"));
+    const missing = (cs: typeof start) => new Set(cs.filter((c) => c.origin === null).map((c) => c.key));
+    expect(missing(start).size).toBeGreaterThan(missing(packs).size);
+    expect(missing(packs)).toContain("Delivery");
+    expect(missing(packs)).not.toContain("Invoice.dueOn");
+    expect(missing(done).size).toBe(0);
+    expect(done.find((c) => c.key === "Invoice.dueOn")?.origin).toBe("finance");
+    expect(done.find((c) => c.key === "Organization.lastDeliveryOn")?.derived).toBe(true);
+  });
+
+  it("keeps the blocked question out of the model and says why", () => {
+    const qs = questionsOf(at("mapped"), loadOnboarding(disk, dir), [], null);
+    const b4 = qs.find((q) => q.id === "B4");
+    expect(b4?.status).toBe("blocked");
+    expect(b4?.blocked?.en).toMatch(/metamodel/);
+  });
+
+  it("drafts a valid extension for what the packs do not have, with types from the conditions", () => {
+    const c = at("packs");
+    const needs = needsOf(ObjectSetSchema.parse({ start: { type: "Delivery", where: { promisedOn: { gte: "$today-30d" }, daysLate: { gt: 0 } } } }), c.schema);
+    const missing = coverageOf(needs, c.schema).filter((x) => x.origin === null).map((x) => x.need);
+    const draft = draftExtension("cust_build", missing, c.schema);
+    const parsed = parseYaml("draft.yaml", draft, CustomerSchemaFileSchema);
+    expect(parsed.types.Delivery?.properties.promisedOn?.type).toBe("date");
+    expect(parsed.types.Delivery?.properties.daysLate?.type).toBe("number");
+  });
+
+  it("profiles the sources and finds the duplicate customer and the broken ЕИК", () => {
+    const { findings, tables } = profileSources(generateBuild(), at("mapped"));
+    const text = findings.map((f) => f.text.en).join("\n");
+    expect(text).toMatch(/ \/ [^/]+ - (ООД|ЕООД|АД)\. Likely the same company twice/);
+    expect(text).toMatch(/wrong check digit/);
+    const customers = tables.find((t) => t.entity === "customers");
+    expect(customers?.fields.find((f) => f.field === "code")?.keyCandidate).toBe(true);
+    expect(customers?.fields.find((f) => f.field === "eik")?.usedBy).toContain("erp-customers");
+  });
 });

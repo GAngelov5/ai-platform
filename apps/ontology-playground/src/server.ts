@@ -5,12 +5,15 @@ import { join } from "node:path";
 import { z } from "zod";
 import { approve, gapCheck, isActionRefused, listProposals, propose, suggestMatches, tamper } from "./actions.js";
 import { QUESTIONS, runEvals } from "./competency.js";
+import type { EvalResult } from "./competency.js";
 import type { Json } from "./expr.js";
-import { generateAgro, generateFert } from "./generator.js";
+import { generateAgro, generateBuild, generateFert } from "./generator.js";
 import type { Dataset } from "./generator.js";
 import { groupsOf, loadCustomer } from "./loader.js";
 import type { CustomerConfig, FileSource, ResolvedSchema, SchemaLoadError } from "./loader.js";
-import { canSeeProperty, canSeeType, isQueryRefused, runGet, runObjectSet, runSearch, viewerOf } from "./query.js";
+import { MODEL_STAGES, draftExtension, loadOnboarding, mappingCoverage, profileSources, questionsOf, stageFiles, syncFindings } from "./onboarding.js";
+import type { Coverage, ModelStage, WorkbenchQuestion } from "./onboarding.js";
+import { ObjectSetSchema, canSeeProperty, canSeeType, isQueryRefused, runGet, runObjectSet, runSearch, viewerOf } from "./query.js";
 import { TENANT_TABLES, ensureTenant, openStore, tenantDdl, withTenant } from "./store.js";
 import { resolveReview, runSync } from "./sync.js";
 import type { ExtractorRole, SyncReport } from "./sync.js";
@@ -25,9 +28,11 @@ const PORT = Number(process.env.PORT ?? "4321");
 const CUSTOMERS = [
   { id: "cust_agro", dir: "customers/agro" },
   { id: "cust_fert", dir: "customers/fert" },
+  { id: "cust_build", dir: "customers/build" },
 ];
 
 const overlay = new Map<string, string>();
+const disk: FileSource = { read: (path) => readFileSync(join(ROOT, path), "utf8") };
 const files: FileSource = {
   read: (path) => overlay.get(path) ?? readFileSync(join(ROOT, path), "utf8"),
 };
@@ -39,20 +44,38 @@ interface Tenant {
   role: ExtractorRole;
   lastSync: SyncReport | null;
   scale: number;
+  onboarding: OnboardingState;
 }
+
+interface Insight {
+  id: string;
+  rows: number;
+  sample: string[];
+  total: { property: string; sum: number } | null;
+}
+interface OnboardingState {
+  stage: ModelStage;
+  step: number;
+  evals: EvalResult[] | null;
+  insights: Insight[];
+  dryRun: SyncReport | null;
+  workbench: WorkbenchQuestion[];
+}
+const freshOnboarding = (): OnboardingState => ({ stage: "mapped", step: 0, evals: null, insights: [], dryRun: null, workbench: [] });
 
 const db = await openStore();
 const tenants = new Map<string, Tenant>();
 
 function generate(id: string, scale: number): Dataset {
-  return id === "cust_agro" ? generateAgro(scale) : generateFert();
+  if (id === "cust_agro") return generateAgro(scale);
+  return id === "cust_build" ? generateBuild() : generateFert();
 }
 
 async function boot(): Promise<void> {
   for (const c of CUSTOMERS) {
     const config = loadCustomer(files, c.dir);
     await ensureTenant(db, c.id, config.schema);
-    const t: Tenant = { dir: c.dir, config, data: generate(c.id, 1), role: "fast", lastSync: null, scale: 1 };
+    const t: Tenant = { dir: c.dir, config, data: generate(c.id, 1), role: "fast", lastSync: null, scale: 1, onboarding: freshOnboarding() };
     tenants.set(c.id, t);
     t.lastSync = await runSync(db, config, t.data, { actor: "system", role: t.role });
   }
@@ -246,6 +269,186 @@ async function benchmark(t: Tenant, iterations: number) {
   return out;
 }
 
+// ---------------------------------------------------------------------------
+// Onboarding
+// ---------------------------------------------------------------------------
+
+/** Moves a customer to a walkthrough stage: its files become the stage's, the tenant reloads and syncs. */
+async function applyStage(t: Tenant, stage: ModelStage): Promise<void> {
+  const files4 = ["schema", "customer", "mappings", "bindings"].map((f) => `${t.dir}/${f}.yaml`);
+  for (const f of files4) overlay.delete(f);
+  for (const [path, content] of stageFiles(disk, t.dir, stage)) overlay.set(path, content);
+  const config = loadCustomer(files, t.dir);
+  await ensureTenant(db, config.customer.id, config.schema);
+  if (stage === "start") {
+    const id = config.customer.id;
+    await db.exec(`TRUNCATE ${["ontology_events", "ontology_links", "ontology_source_records", "notices", "ontology_objects"].map((tb) => `${tb}_${id}`).join(", ")}`);
+    t.onboarding.evals = null;
+    t.onboarding.insights = [];
+    t.onboarding.dryRun = null;
+  }
+  t.config = config;
+  t.onboarding.stage = stage;
+  t.lastSync = await runSync(db, config, t.data, { actor: `onboarding:${stage}`, role: t.role });
+}
+
+async function onboardingEvals(t: Tenant): Promise<void> {
+  const id = t.config.customer.id;
+  const ids = QUESTIONS.filter((q) => q.customer === id).map((q) => q.id);
+  t.onboarding.evals = await runEvals(db, new Map([[id, t.config]]), new Map([[id, t.data]]), ids);
+  const insights: Insight[] = [];
+  for (const q of QUESTIONS) {
+    if (q.customer !== id || q.pack === "safety") continue;
+    try {
+      const r = await runObjectSet(db, t.config, viewerOf(t.config, q.persona, t.data.truth.today), q.query);
+      const numeric = [...t.config.schema.types.values()].flatMap((ty) => [...ty.properties.values()]).find((p) => p.type === "number" && r.rows.some((x) => typeof x.doc[p.name] === "number"));
+      const sum = numeric === undefined ? 0 : r.rows.reduce((a, x) => a + (typeof x.doc[numeric.name] === "number" ? Number(x.doc[numeric.name]) : 0), 0);
+      insights.push({ id: q.id, rows: r.rows.length, sample: r.rows.slice(0, 5).map((x) => x.title), total: numeric === undefined ? null : { property: numeric.name, sum } });
+    } catch (error) {
+      insights.push({ id: q.id, rows: 0, sample: [error instanceof Error ? error.message : String(error)], total: null });
+    }
+  }
+  t.onboarding.insights = insights;
+}
+
+function onboardingView(t: Tenant) {
+  const ob = loadOnboarding(disk, t.dir);
+  const o = t.onboarding;
+  const questions = questionsOf(t.config, ob, o.workbench, o.evals);
+  // The model the questions need, across all of them.
+  const needs = new Map<string, Coverage & { questions: string[] }>();
+  for (const q of questions) for (const c of q.needs) needs.set(c.key, { ...c, questions: [...(needs.get(c.key)?.questions ?? []), q.id] });
+  const all = [...needs.values()];
+  const missing = all.filter((c) => c.origin === null);
+  const byOrigin: { [origin: string]: number } = {};
+  for (const c of all) byOrigin[c.origin ?? "missing"] = (byOrigin[c.origin ?? "missing"] ?? 0) + 1;
+  const customerId = t.config.customer.id;
+  const provided = all.length - missing.length;
+  const fromPacks = all.filter((c) => c.origin !== null && c.origin !== customerId).length;
+  const profile = profileSources(t.data, t.config);
+  const mapCov = mappingCoverage(all, t.config);
+  const unfilled = mapCov.filter((m) => m.by.length === 0 && !m.derived);
+  const lastSync = t.lastSync;
+  return {
+    customer: { id: customerId, name: t.config.customer.name, description: t.config.customer.description },
+    business: ob?.business ?? null,
+    personas: t.config.customer.personas.map((p) => ({ id: p.id, name: p.name, title: p.title })),
+    stage: o.stage,
+    stages: MODEL_STAGES,
+    step: o.step,
+    layers: t.config.schema.layers.map((l) => ({ name: l.name, kind: l.kind, version: l.version })),
+    questions,
+    model: { needs: all, byOrigin, provided, total: all.length, fromPacks, draft: draftExtension(customerId, missing.map((c) => c.need), t.config.schema), warnings: t.config.schema.warnings },
+    sources: { tables: profile.tables, findings: [...profile.findings, ...syncFindings(lastSync)] },
+    mapping: {
+      mappings: t.config.mappings.map((m) => ({ id: m.id, source: m.source, entity: m.from.entity, type: m.type, properties: Object.keys(m.properties), links: Object.keys(m.links) })),
+      coverage: mapCov,
+      unfilled: unfilled.map((m) => m.key),
+      lastSync: lastSync === null ? null : { ms: lastSync.ms, events: lastSync.events, mappings: lastSync.mappings.map((m) => ({ id: m.id, read: m.read, created: m.created, updated: m.updated, review: m.review, quarantined: m.quarantined, links: m.links, pendingLinks: m.pendingLinks })) },
+      dryRun: o.dryRun === null ? null : o.dryRun.mappings.map((m) => ({ id: m.id, read: m.read, created: m.created, review: m.review, quarantined: m.quarantined, links: m.links, pendingLinks: m.pendingLinks })),
+    },
+    value: { evals: o.evals, insights: o.insights },
+  };
+}
+
+const ObBodies = {
+  step: z.strictObject({ c: z.string(), step: z.number().int().min(0).max(20), stage: z.enum(MODEL_STAGES).optional() }),
+  question: z.strictObject({
+    c: z.string(),
+    id: z.string().optional(),
+    remove: z.boolean().optional(),
+    question: z.strictObject({ en: z.string(), bg: z.string() }).optional(),
+    persona: z.string().optional(),
+    query: z.json().optional(),
+    why: z.strictObject({ en: z.string(), bg: z.string() }).optional(),
+  }),
+  run: z.strictObject({ c: z.string(), id: z.string() }),
+};
+
+async function runWorkbench(t: Tenant, w: WorkbenchQuestion) {
+  const r = await runObjectSet(db, t.config, viewerOf(t.config, w.persona, t.data.truth.today), w.query);
+  const pks = r.rows.map((x) => x.pk);
+  let check: { precision: number; recall: number; pass: boolean } | null = null;
+  if (w.accepted !== null) {
+    const want = new Set(w.accepted);
+    const hit = pks.filter((p) => want.has(p)).length;
+    const precision = pks.length === 0 ? (want.size === 0 ? 1 : 0) : hit / pks.length;
+    const recall = want.size === 0 ? 1 : hit / want.size;
+    check = { precision: Math.round(precision * 1000) / 1000, recall: Math.round(recall * 1000) / 1000, pass: precision >= 0.9 && recall >= 0.9 };
+  }
+  return { rows: r.rows.slice(0, 20), count: r.rows.length, hidden: r.hidden, rowRule: r.rowRule, sql: r.sql, check, pks };
+}
+
+const onboardingRoutes = {
+  "GET /api/onboarding": async (_b: Body, url: URL) => onboardingView(tenantOf(url.searchParams.get("c"))),
+
+  "POST /api/onboarding/step": async (body: Body) => {
+    const b = parse(ObBodies.step, body);
+    const t = tenantOf(b.c);
+    if (b.stage !== undefined && b.stage !== t.onboarding.stage) await applyStage(t, b.stage);
+    t.onboarding.step = b.step;
+    return onboardingView(t);
+  },
+
+  "POST /api/onboarding/dry-run": async (body: Body) => {
+    const t = tenantOf(parse(C, body).c);
+    // The finished mappings, read without writing: what activating them would do.
+    const finished = loadCustomer({ read: (p) => (p.startsWith(`${t.dir}/`) ? disk.read(p) : files.read(p)) }, t.dir);
+    t.onboarding.dryRun = await runSync(db, finished, t.data, { dryRun: true, role: t.role, actor: "onboarding:dry-run" });
+    return onboardingView(t);
+  },
+
+  "POST /api/onboarding/evals": async (body: Body) => {
+    const t = tenantOf(parse(C, body).c);
+    await onboardingEvals(t);
+    return onboardingView(t);
+  },
+
+  "POST /api/onboarding/question": async (body: Body) => {
+    const b = parse(ObBodies.question, body);
+    const t = tenantOf(b.c);
+    const list = t.onboarding.workbench;
+    if (b.remove === true) {
+      t.onboarding.workbench = list.filter((w) => w.id !== b.id);
+      return onboardingView(t);
+    }
+    if (b.question === undefined || b.persona === undefined || b.query === undefined) throw new HttpError(400, "question, persona and query are required");
+    viewerOf(t.config, b.persona, t.data.truth.today);
+    const query = parse(ObjectSetSchema, b.query);
+    const existing = list.find((w) => w.id === b.id);
+    if (existing !== undefined) {
+      existing.question = b.question;
+      existing.persona = b.persona;
+      existing.query = query;
+      existing.why = b.why ?? existing.why;
+      existing.accepted = null;
+    } else {
+      list.push({ id: `W${list.length + 1}`, question: b.question, persona: b.persona, query, why: b.why ?? { en: "Added in the workbench.", bg: "Добавен в работилницата." }, accepted: null });
+    }
+    return onboardingView(t);
+  },
+
+  "POST /api/onboarding/run": async (body: Body) => {
+    const b = parse(ObBodies.run, body);
+    const t = tenantOf(b.c);
+    const w = t.onboarding.workbench.find((x) => x.id === b.id);
+    if (w !== undefined) return runWorkbench(t, w);
+    const q = QUESTIONS.find((x) => x.id === b.id && x.customer === t.config.customer.id);
+    if (q === undefined) throw new HttpError(404, `no question ${b.id}`);
+    const r = await runObjectSet(db, t.config, viewerOf(t.config, q.persona, t.data.truth.today), q.query);
+    return { rows: r.rows.slice(0, 20), count: r.rows.length, hidden: r.hidden, rowRule: r.rowRule, sql: r.sql, check: null };
+  },
+
+  "POST /api/onboarding/accept": async (body: Body) => {
+    const b = parse(ObBodies.run, body);
+    const t = tenantOf(b.c);
+    const w = t.onboarding.workbench.find((x) => x.id === b.id);
+    if (w === undefined) throw new HttpError(404, `no workbench question ${b.id}`);
+    w.accepted = (await runWorkbench(t, w)).pks;
+    return onboardingView(t);
+  },
+};
+
 type Handler = (body: Body, url: URL) => Promise<object>;
 
 const routes = new Map(Object.entries({
@@ -281,6 +484,7 @@ const routes = new Map(Object.entries({
     const b = parse(C, body);
     overlay.clear();
     for (const t of tenants.values()) {
+      t.onboarding.stage = "mapped";
       t.config = loadCustomer(files, t.dir);
       t.lastSync = await runSync(db, t.config, t.data, { actor: "schema-reset", role: t.role });
     }
@@ -497,6 +701,7 @@ const routes = new Map(Object.entries({
     );
     return { factor: b.factor, generateMs: genMs, syncMs: sync.ms, size: size.rows[0] ?? null, queries };
   },
+  ...onboardingRoutes,
 } satisfies { [route: string]: Handler }));
 
 // ---------------------------------------------------------------------------
@@ -506,6 +711,8 @@ const routes = new Map(Object.entries({
 const STATIC = new Map<string, readonly [string, string]>([
   ["/", ["public/index.html", "text/html; charset=utf-8"]],
   ["/app.js", ["public/app.js", "text/javascript; charset=utf-8"]],
+  ["/i18n.js", ["public/i18n.js", "text/javascript; charset=utf-8"]],
+  ["/onboarding.js", ["public/onboarding.js", "text/javascript; charset=utf-8"]],
   ["/style.css", ["public/style.css", "text/css; charset=utf-8"]],
 ]);
 
@@ -539,7 +746,7 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
 }
 
 const started = performance.now();
-process.stdout.write("Онтология — площадка: генерирам синтетични данни и синхронизирам двама клиенти…\n");
+process.stdout.write("Онтология — площадка: генерирам синтетични данни и синхронизирам клиентите…\n");
 await boot();
 createServer((req, res) => {
   void handle(req, res).catch((error: unknown) => {

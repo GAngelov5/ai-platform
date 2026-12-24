@@ -212,7 +212,7 @@ export function resolveSchema(files: FileSource, customerDir: string): ResolvedS
     kind: "customer",
     codeLists: {},
     codeListAdds: Object.fromEntries(Object.entries(customer.codeLists).map(([k, v]) => [k, v.add])),
-    groups: [],
+    groups: customer.groups,
     types: customer.types,
     extend: customer.extend,
     actions: {},
