@@ -225,7 +225,7 @@ export async function viewOnboarding(main, ctx) {
         const dr = d.mapping.dryRun;
         const ls = d.mapping.lastSync;
         return `${dr === null ? "" : `<div class="panel"><strong>${L("Сухо пускане", "Dry run")}</strong>${syncRows(esc, dr)}</div>`}
-          ${ls === null ? "" : `<div class="panel" style="margin-top:10px"><strong>${L("Последна синхронизация", "Last sync")}</strong> <span class="muted small">${num(ls.ms)} ms · ${num(ls.events)} ${L("събития", "events")}</span>${syncRows(esc, ls.mappings)}</div>`}
+          ${ls === null ? "" : `<div class="panel" style="margin-top:10px"><strong>${L("Последна синхронизация", "Last sync")}</strong> <span class="muted small">${num(ls.ms)} ms · ${num(ls.events.created + ls.events.updated + ls.events.tombstoned)} ${L("събития", "events")}</span>${syncRows(esc, ls.mappings)}</div>`}
           ${d.mapping.unfilled.length === 0 ? "" : `<div class="note bad">${L("Изисквания, които никое съпоставяне не пълни", "Requirements no mapping fills")}: ${d.mapping.unfilled.map((k) => `<code>${esc(k)}</code>`).join(", ")}</div>`}
           <p><a data-open="sources">${L("Виж и редактирай съпоставянията →", "See and edit the mappings →")}</a></p>`;
       },
