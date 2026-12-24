@@ -251,7 +251,8 @@ export function TranscriptPanel({
               {t("meetings.retranscribe.button")}
             </button>
           )}
-          {actions && (
+          {meeting.version > 1 && !meeting.hasRecording && <p className="m-0 text-[12px] text-muted">{t("meetings.versionNoRecording")}</p>}
+          {actions && !locked && (
             <button type="button" disabled={!!busy} onClick={() => void remove()} className={dangerClass}>
               {t("meetings.delete.button")}
             </button>

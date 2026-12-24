@@ -228,6 +228,7 @@ export const PublicConfigSchema = z.strictObject({
   meetingRecordingsKept: z.boolean().optional(),
   /** Protocols carry the company's logo (served at /api/meetings/protocol-logo). */
   meetingProtocolLogo: z.boolean().optional(),
+  meetingProtocolLetterhead: z.boolean().optional(),
   /** Prefilled on a new meeting: its type and who approves its protocol. */
   meetingDefaults: z.strictObject({ meetingType: z.string(), approver: z.string() }).optional(),
 });
@@ -389,12 +390,18 @@ export const MeetingViewSchema = z.strictObject({
   hasRecording: z.boolean(),
   /** Seconds of recording, once known. */
   durationSeconds: z.number().nullable(),
-  /** The protocol was approved and is locked against changes. */
+  /** The protocol was approved (signed) and is final: it can't be changed, unlocked or deleted. */
   approvedAt: z.iso.datetime().nullable(),
   /** The meeting's type from its details ("Оперативка"), shown as its title; null when nobody gave one. Optional for older servers. */
   title: z.string().nullable().optional(),
   /** The protocol's questions still waiting for an answer; 0 without a protocol. Optional for older servers. */
   openQuestions: z.number().int().min(0).optional(),
+  /** Who approved it, as people know them; set on a meeting's detail once approved. */
+  approvedByName: z.string().nullable().optional(),
+  /** 1 for a meeting's first protocol; a new version of an approved protocol is n+1. */
+  version: z.number().int().min(1),
+  /** The approved version this one replaces ("Предишна версия"); null for a first version. */
+  previousVersionId: z.string().nullable(),
 });
 export type MeetingView = z.infer<typeof MeetingViewSchema>;
 
@@ -402,6 +409,24 @@ export type MeetingView = z.infer<typeof MeetingViewSchema>;
 
 /** What a protocol item is; shown as РЕШЕНИЕ, ЗАДАЧА, ВАЖНО, ДАННИ, КАМПАНИЯ, ИНФОРМАЦИЯ in Bulgarian. */
 export const PROTOCOL_LABELS = ["decision", "task", "important", "data", "campaign", "info"] as const;
+
+/** "Филиал Север – Иван Тестов докладва…": the branch or department a sub-paragraph is about. */
+const SUB_LEAD = /^((?:Филиал|Отдел|Branch|Department)\s[^–—\n.]{1,60}?)(\s[–—-]\s)/u;
+
+/**
+ * A point's summary as its paragraphs (the model separates a branch's or department's report with
+ * a blank line), each with the branch or department it starts with, if any, to print in bold.
+ */
+export function summaryParagraphs(summary: string): { lead: string; text: string }[] {
+  return summary
+    .split(/\n\s*\n|\n/u)
+    .map((p) => p.trim())
+    .filter(Boolean)
+    .map((p) => {
+      const lead = SUB_LEAD.exec(p)?.[1] ?? "";
+      return { lead, text: p.slice(lead.length) };
+    });
+}
 export type ProtocolLabel = (typeof PROTOCOL_LABELS)[number];
 
 const protocolId = z.string().min(1).max(64);
@@ -411,20 +436,42 @@ const protocolAt = z.number().min(0).nullable();
 export const ProtocolItemSchema = z.strictObject({ id: protocolId, label: z.enum(PROTOCOL_LABELS), text: z.string().trim().min(1).max(2000), at: protocolAt });
 export type ProtocolItem = z.infer<typeof ProtocolItemSchema>;
 
+/**
+ * The longest summary of one point. A point covering every branch (six reports in a long
+ * management meeting) runs past 5 000 characters; a lower cap cut off the last branches.
+ */
+export const MAX_POINT_SUMMARY = 20_000;
+
 /** One numbered point of the agenda: what was discussed, in the protocol's impersonal style, then its items. */
 export const ProtocolPointSchema = z.strictObject({
   id: protocolId,
   title: z.string().trim().max(300),
-  summary: z.string().trim().max(5000),
+  summary: z.string().trim().max(MAX_POINT_SUMMARY),
   items: z.array(ProtocolItemSchema).max(100),
+  /** The agenda topic's owner(s), when the protocol follows an agenda. */
+  owners: z.array(z.string().trim().min(1).max(200)).max(30).optional(),
+  /** A topic raised outside the agenda; printed after the agenda's points. */
+  extra: z.boolean().optional(),
 });
 export type ProtocolPoint = z.infer<typeof ProtocolPointSchema>;
 
-/** A row of "Отчитане изпълнението на задачите". Owner and deadline are "" when nobody said them. */
-export const ProtocolTaskSchema = z.strictObject({
+/** When the meeting actually started, paused and ended ("10:05", "11:30 – 11:45", "13:10"); "" when not known. */
+export const ProtocolTimesSchema = z.strictObject({
+  start: z.string().trim().max(50).default(""),
+  break: z.string().trim().max(50).default(""),
+  end: z.string().trim().max(50).default(""),
+});
+export type ProtocolTimes = z.infer<typeof ProtocolTimesSchema>;
+
+/** What a row of the tasks table is: a task (Задача) or a binding decision (Решение). */
+export const PROTOCOL_TASK_KINDS = ["task", "decision"] as const;
+export type ProtocolTaskKind = (typeof PROTOCOL_TASK_KINDS)[number];
+
+const taskFields = {
   id: protocolId,
+  /** Defaults to a task (rows stored before decisions were in the table). */
+  kind: z.enum(PROTOCOL_TASK_KINDS).default("task"),
   task: z.string().trim().min(1).max(1000),
-  owner: z.string().trim().max(200),
   deadline: z.string().trim().max(100),
   /** The point (1-based) the task comes from; 0 when none. */
   point: z.number().int().min(0).max(100),
@@ -432,7 +479,17 @@ export const ProtocolTaskSchema = z.strictObject({
   origin: z.string().trim().max(200),
   at: protocolAt,
   done: z.boolean(),
-});
+};
+
+/**
+ * A row of "Отчитане изпълнението на задачите": a task or a decision. Usually one owner, but
+ * several people or a group are allowed; [] and a "" deadline when nobody said them. Rows stored
+ * with a single `owner` read as `owners: [owner]`.
+ */
+export const ProtocolTaskSchema = z.union([
+  z.strictObject({ ...taskFields, owners: z.array(z.string().trim().min(1).max(200)).max(30) }),
+  z.strictObject({ ...taskFields, owner: z.string().trim().max(200) }).transform(({ owner, ...rest }) => ({ ...rest, owners: owner ? [owner] : [] })),
+]);
 export type ProtocolTask = z.infer<typeof ProtocolTaskSchema>;
 
 /** Something the model wasn't sure of (a number it didn't catch, an unclear owner); answered before approval. */
@@ -450,6 +507,8 @@ const ProtocolBodySchema = z.strictObject({
   date: z.string().trim().max(50),
   time: z.string().trim().max(50),
   participants: z.array(z.string().trim().min(1).max(200)).max(100),
+  /** Protocols written before the times existed read as all "". */
+  times: ProtocolTimesSchema.default({ start: "", break: "", end: "" }),
   points: z.array(ProtocolPointSchema).max(50),
   tasks: z.array(ProtocolTaskSchema).max(200),
   questions: z.array(ProtocolQuestionSchema).max(100),
@@ -466,21 +525,71 @@ export type MeetingProtocol = z.infer<typeof MeetingProtocolSchema>;
 export const UpdateMeetingProtocolRequestSchema = z.strictObject({ protocol: ProtocolBodySchema });
 export type UpdateMeetingProtocolRequest = z.infer<typeof UpdateMeetingProtocolRequestSchema>;
 
+/** One topic of the agenda, as the agenda writes it; fields the agenda leaves out are "" or []. */
+export const AgendaTopicSchema = z.strictObject({
+  /** Verbatim, without its number; the protocol's point carries this title. */
+  title: z.string().trim().max(300).default(""),
+  /** Собственик на темата: one or more people, or a group ("Ръководители филиали"). */
+  owners: z.array(z.string().trim().min(1).max(200)).max(30).default([]),
+  /** Присъстващи. */
+  attendees: z.string().trim().max(1000).default(""),
+  /** Цел. */
+  goal: z.string().trim().max(1000).default(""),
+  /** Времетраене ("15 мин."). */
+  duration: z.string().trim().max(100).default(""),
+  /** Until when ("10:30"). */
+  until: z.string().trim().max(100).default(""),
+});
+export type AgendaTopic = z.infer<typeof AgendaTopicSchema>;
+
+/**
+ * The agenda announced before the meeting, read into a table and checked by a person. When it has
+ * topics, the protocol has exactly one point per topic, in this order, and its header (participants
+ * and roles) comes from here rather than from the recording.
+ */
+export const AgendaPlanSchema = z.strictObject({
+  place: z.string().trim().max(300).default(""),
+  /** Full names, as the agenda lists them. */
+  participants: z.array(z.string().trim().min(1).max(200)).max(100).default([]),
+  /** Водещ, протоколчик and отговорник за спазване на времето. */
+  roles: z
+    .strictObject({ chair: z.string().trim().max(200).default(""), secretary: z.string().trim().max(200).default(""), timekeeper: z.string().trim().max(200).default("") })
+    .default({ chair: "", secretary: "", timekeeper: "" }),
+  topics: z.array(AgendaTopicSchema).max(50).default([]),
+});
+export type AgendaPlan = z.infer<typeof AgendaPlanSchema>;
+
+/** Reads agenda text into a plan; without `text`, the meeting's stored agenda text is read. Nothing is saved. */
+export const ParseAgendaRequestSchema = z.strictObject({ text: z.string().max(20000).optional() });
+export type ParseAgendaRequest = z.infer<typeof ParseAgendaRequestSchema>;
+
+/** The plan to show for checking, and the meeting's date and time (the agenda's only where the meeting had none). */
+export const ParseAgendaResponseSchema = z.strictObject({ agendaPlan: AgendaPlanSchema, date: z.string(), time: z.string() });
+export type ParseAgendaResponse = z.infer<typeof ParseAgendaResponseSchema>;
+
 /** What people know about the meeting before the model reads it; every field is optional. */
+/** How much of the discussion a protocol keeps: everything that matters, or the gist with the minor details left out. */
+export const PROTOCOL_DETAIL_LEVELS = ["detailed", "short"] as const;
+export type ProtocolDetail = (typeof PROTOCOL_DETAIL_LEVELS)[number];
+
 export const MeetingDetailsSchema = z.strictObject({
   meetingType: z.string().trim().max(200).default(""),
   date: z.string().trim().max(50).default(""),
   time: z.string().trim().max(50).default(""),
   /** As people type them: one per line or separated by commas. */
   participants: z.string().trim().max(3000).default(""),
-  /** The agenda from the invitation; the protocol follows its points. */
-  agenda: z.string().trim().max(5000).default(""),
+  /** The agenda from the invitation (pasted or read from its file, without links or passcodes); the protocol follows its points. */
+  agenda: z.string().trim().max(20000).default(""),
+  /** The agenda read into a table and checked by a person; null until then (and for meetings stored before it existed). */
+  agendaPlan: AgendaPlanSchema.nullable().default(null),
   /** Instructions to the model ("Говорител 1 is the sales director"). */
   notes: z.string().trim().max(2000).default(""),
   /** Изготвил: who keeps the minutes. */
   secretary: z.string().trim().max(200).default(""),
   /** Утвърдил: who approves them. */
   approver: z.string().trim().max(200).default(""),
+  /** A detailed protocol (the default, like the company's own) or a short one. */
+  protocolDetail: z.enum(PROTOCOL_DETAIL_LEVELS).default("detailed"),
 });
 export type MeetingDetails = z.infer<typeof MeetingDetailsSchema>;
 

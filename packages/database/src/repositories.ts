@@ -136,6 +136,27 @@ function rowsOf<T>(r: unknown): T[] {
   return (Array.isArray(r) ? r : ((r as { rows?: T[] }).rows ?? [])) as T[];
 }
 
+/** The fields of a meeting the service changes after it is created. */
+export type MeetingCapturePatch = Partial<
+  Pick<
+    MeetingCaptureRow,
+    | "status"
+    | "error"
+    | "endedAt"
+    | "nativeMeetingId"
+    | "transcript"
+    | "protocolStatus"
+    | "protocol"
+    | "protocolError"
+    | "details"
+    | "speakerNames"
+    | "approvedAt"
+    | "approvedBy"
+    | "recordingFile"
+    | "durationSeconds"
+  >
+>;
+
 export function createRepositories(db: Database) {
   return {
     principals: {
@@ -580,30 +601,29 @@ export function createRepositories(db: Database) {
           .where(and(eq(meetingCaptures.customerId, customerId), eq(meetingCaptures.principalId, principalId), eq(meetingCaptures.id, id)));
         return row;
       },
-      async update(
-        id: string,
-        patch: Partial<
-          Pick<
-            MeetingCaptureRow,
-            | "status"
-            | "error"
-            | "endedAt"
-            | "nativeMeetingId"
-            | "transcript"
-            | "protocolStatus"
-            | "protocol"
-            | "protocolError"
-            | "details"
-            | "speakerNames"
-            | "approvedAt"
-            | "approvedBy"
-            | "recordingFile"
-            | "durationSeconds"
-          >
-        >,
-      ): Promise<MeetingCaptureRow> {
+      async update(id: string, patch: MeetingCapturePatch): Promise<MeetingCaptureRow> {
         const [row] = await db.update(meetingCaptures).set({ ...patch, updatedAt: new Date() }).where(eq(meetingCaptures.id, id)).returning();
-        return row!;
+        if (row === undefined) throw new Error(`Meeting ${id} no longer exists`);
+        return row;
+      },
+      /**
+       * Changes a meeting only while its protocol isn't approved, checked in the same statement, so
+       * an approval that lands between a read and this write wins. With `protocolStatus`, the
+       * protocol must also be in that state. Undefined when the meeting is approved (or not in it).
+       */
+      async updateDraft(
+        id: string,
+        patch: MeetingCapturePatch,
+        protocolStatus?: MeetingCaptureRow["protocolStatus"],
+      ): Promise<MeetingCaptureRow | undefined> {
+        const conditions = [eq(meetingCaptures.id, id), isNull(meetingCaptures.approvedAt)];
+        if (protocolStatus !== undefined) conditions.push(eq(meetingCaptures.protocolStatus, protocolStatus));
+        const [row] = await db
+          .update(meetingCaptures)
+          .set({ ...patch, updatedAt: new Date() })
+          .where(and(...conditions))
+          .returning();
+        return row;
       },
       /**
        * Marks the protocol as being written, only if nobody else has (two polls looking at a
@@ -617,12 +637,24 @@ export function createRepositories(db: Database) {
           .returning();
         return row;
       },
-      /** Deletes the meeting record (the owner's only). */
+      /** The version that replaces a meeting (a draft or approved), the owner's only; undefined when there is none. */
+      async nextVersionOf(customerId: string, principalId: string, previousId: string): Promise<MeetingCaptureRow | undefined> {
+        const [row] = await db
+          .select()
+          .from(meetingCaptures)
+          .where(and(eq(meetingCaptures.customerId, customerId), eq(meetingCaptures.principalId, principalId), eq(meetingCaptures.previousVersionId, previousId)))
+          .orderBy(desc(meetingCaptures.createdAt))
+          .limit(1);
+        return row;
+      },
+      /** Deletes the meeting record (the owner's only), never an approved one: false when nothing was deleted. */
       async deleteForOwner(customerId: string, principalId: string, id: string): Promise<boolean> {
         if (!/^[0-9a-f-]{36}$/i.test(id)) return false;
         const rows = await db
           .delete(meetingCaptures)
-          .where(and(eq(meetingCaptures.customerId, customerId), eq(meetingCaptures.principalId, principalId), eq(meetingCaptures.id, id)))
+          .where(
+            and(eq(meetingCaptures.customerId, customerId), eq(meetingCaptures.principalId, principalId), eq(meetingCaptures.id, id), isNull(meetingCaptures.approvedAt)),
+          )
           .returning({ id: meetingCaptures.id });
         return rows.length > 0;
       },

@@ -60,3 +60,27 @@ a:hover {
   outline: 2px solid var(--color-brand);
   outline-offset: 2px;
 }
+
+/*
+ * The printed protocol (PDF): no page margin, so the browser prints no date, title, address or
+ * page count in it; the protocol keeps its own margins (the sides here, top and bottom in its
+ * frame). Long points run on to the next page without lone lines.
+ */
+@page protocol {
+  size: A4;
+  margin: 0;
+}
+@media print {
+  /* The screen-high body would open a blank page after a short protocol. */
+  body {
+    min-height: 0;
+  }
+  .protocol-doc {
+    page: protocol;
+    padding: 0 2cm !important;
+  }
+  .protocol-doc p {
+    orphans: 3;
+    widows: 3;
+  }
+}

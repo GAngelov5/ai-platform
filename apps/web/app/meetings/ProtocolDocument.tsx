@@ -1,9 +1,42 @@
 "use client";
 
-import type { MeetingDetail, MeetingProtocol } from "@platform/contracts";
+import { summaryParagraphs, type MeetingDetail, type MeetingProtocol } from "@platform/contracts";
 import { useT } from "@platform/ui";
-import { docWords, LABEL_STYLE } from "./protocol";
+import { docWords, LABEL_STYLE, secretaryOf, tasksOf, TIME_KEYS } from "./protocol";
 import { clock } from "./ui";
+
+/**
+ * The protocol sits in a table whose head and foot the browser repeats on every printed page:
+ * the head holds the page's top margin and the letterhead (as Word repeats a page header), the
+ * foot its bottom margin. The page itself has no margin when printed, so the browser has no
+ * room for its own date, title, address and page count.
+ */
+function PageFrame({ letterhead, children }: { letterhead: boolean; children: React.ReactNode }) {
+  return (
+    <table role="presentation" className="w-full border-collapse">
+      <thead>
+        <tr>
+          <td className="p-0">
+            <div className="hidden h-[1.2cm] print:block" />
+            {letterhead && <img src="/api/meetings/protocol-letterhead" alt="" className="mb-6 block h-auto w-full" />}
+          </td>
+        </tr>
+      </thead>
+      <tfoot className="hidden print:table-footer-group">
+        <tr>
+          <td className="p-0">
+            <div className="h-[1.5cm]" />
+          </td>
+        </tr>
+      </tfoot>
+      <tbody>
+        <tr>
+          <td className="p-0">{children}</td>
+        </tr>
+      </tbody>
+    </table>
+  );
+}
 
 /**
  * The protocol in the company's format, read only: what is printed as the PDF. Times jump to the
@@ -13,6 +46,7 @@ export function ProtocolDocument({
   detail,
   protocol,
   logo,
+  letterhead,
   showLabels,
   busy,
   onJump,
@@ -22,6 +56,8 @@ export function ProtocolDocument({
   protocol: MeetingProtocol;
   /** The company logo is configured. */
   logo: boolean;
+  /** The company letterhead is configured: it heads every printed page, in place of the logo. */
+  letterhead: boolean;
   showLabels: boolean;
   busy: boolean;
   onJump: (at: number) => void;
@@ -32,6 +68,19 @@ export function ProtocolDocument({
   const D = docWords(meeting);
   const locked = !!meeting.approvedAt;
   const p = protocol;
+  const roles = details.agendaPlan?.roles;
+  const secretary = secretaryOf(details);
+  const roleLines = roles
+    ? (
+        [
+          [D.chair, roles.chair],
+          [D.timekeeper, roles.timekeeper],
+          [D.keptBy, secretary],
+        ] as const
+      ).filter(([, name]) => name)
+    : [];
+  const timesText = TIME_KEYS.flatMap((k) => (p.times[k] ? [`${D.times[k]} – ${p.times[k]}`] : [])).join(", ");
+  const extraAt = p.points.findIndex((pt) => pt.extra);
   const at = (s: number | null) =>
     s === null ? null : (
       <button
@@ -47,7 +96,8 @@ export function ProtocolDocument({
 
   return (
     <article aria-label={D.title} className="protocol-doc min-w-0 rounded-xl border border-line bg-white px-7 py-6 text-[15px] leading-relaxed text-[#1a1a1a] print:border-0 print:p-0">
-      {logo && <img src="/api/meetings/protocol-logo" alt="" className="mb-4 h-auto w-[260px] max-w-full" />}
+      {logo && !letterhead && <img src="/api/meetings/protocol-logo" alt="" className="mb-4 h-auto w-[260px] max-w-full" />}
+      <PageFrame letterhead={letterhead}>
       <header className="mb-5 text-center">
         <h1 className="m-0 text-[24px] font-bold tracking-wide">{D.title}</h1>
         <p className="m-0">{D.of}</p>
@@ -59,20 +109,42 @@ export function ProtocolDocument({
         <b>{D.attended}</b>
         <br />
         {p.participants.join(", ") || "—"}
-        {details.secretary ? ` ; ${D.secretary}: ${details.secretary}` : ""}
+        {!roleLines.length && details.secretary ? ` ; ${D.secretary}: ${details.secretary}` : ""}
       </p>
+      {roleLines.length > 0 && (
+        <p className="mb-4">
+          {roleLines.map(([role, name]) => (
+            <span key={role} className="block">
+              {role}: {name}
+            </span>
+          ))}
+        </p>
+      )}
+      {timesText && <p className="mb-4">{timesText}</p>}
 
       {p.points.map((pt, i) => (
-        <section key={pt.id} id={`point-${pt.id}`} className="mt-5 break-inside-avoid-page">
-          <h2 className="m-0 mb-1.5 text-[16px] font-bold underline underline-offset-2">
+        <section key={pt.id} id={`point-${pt.id}`} className="mt-5">
+          {i === extraAt && <h2 className="m-0 mt-8 mb-3 break-after-avoid text-[16px] font-bold">{D.extra}</h2>}
+          <h2 className="m-0 mb-1.5 break-after-avoid text-[16px] font-bold underline underline-offset-2">
             {i + 1}. {pt.title}
           </h2>
-          {pt.summary && <p className="m-0 mb-2">{pt.summary}</p>}
-          {pt.items.map((it) => (
+          {pt.owners && pt.owners.length > 0 && (
+            <p className="m-0 mb-1.5 break-after-avoid text-[13px] text-muted">
+              {D.owners}: {pt.owners.join(", ")}
+            </p>
+          )}
+          {summaryParagraphs(pt.summary).map((para, k) => (
+            <p key={k} className="m-0 mb-2">
+              {para.lead && <b>{para.lead}</b>}
+              {para.text}
+            </p>
+          ))}
+          {/* A point's tasks are in the table below. */}
+          {pt.items.filter((it) => it.label !== "task").map((it) => (
             <div key={it.id} className="mb-1.5 flex items-baseline gap-2">
               {showLabels && <span className={`shrink-0 rounded px-1.5 py-px text-[10.5px] font-bold tracking-wide print:hidden ${LABEL_STYLE[it.label]}`}>{D.labels[it.label]}</span>}
               <p className="m-0">
-                {D.lead[it.label] && <b className={it.label === "task" ? "underline" : undefined}>{D.lead[it.label]} </b>}
+                {D.lead[it.label] && <b>{D.lead[it.label]} </b>}
                 {it.text}
                 {at(it.at)}
               </p>
@@ -81,11 +153,11 @@ export function ProtocolDocument({
         </section>
       ))}
 
-      <section className="mt-6 break-inside-avoid-page">
-        <h2 className="m-0 mb-2 text-[16px] font-bold underline underline-offset-2">
+      <section className="mt-6">
+        <h2 className="m-0 mb-2 break-after-avoid text-[16px] font-bold underline underline-offset-2">
           {p.points.length + 1}. {D.tasks}
         </h2>
-        <div className="overflow-x-auto">
+        <div className="overflow-x-auto print:overflow-visible">
           <table className="w-full border-collapse text-[14px]">
             <thead>
               <tr className="bg-[#e7efe9]">
@@ -98,8 +170,8 @@ export function ProtocolDocument({
               </tr>
             </thead>
             <tbody>
-              {p.tasks.map((task, i) => (
-                <tr key={task.id} className={task.done ? "text-muted" : undefined}>
+              {tasksOf(p).map((task, i) => (
+                <tr key={task.id} className={`break-inside-avoid ${task.done ? "text-muted" : ""}`}>
                   <td className="border border-[#9aa] px-2 py-1.5 align-top">
                     <label className="flex items-center gap-1.5">
                       {!locked && (
@@ -119,7 +191,7 @@ export function ProtocolDocument({
                     {task.task}
                     {at(task.at)}
                   </td>
-                  <td className="border border-[#9aa] px-2 py-1.5 align-top">{task.owner || "—"}</td>
+                  <td className="border border-[#9aa] px-2 py-1.5 align-top">{task.owners.join(", ") || "—"}</td>
                   <td className="border border-[#9aa] px-2 py-1.5 align-top">{task.deadline || "—"}</td>
                   {showLabels && (
                     <td className="border border-[#9aa] px-2 py-1.5 align-top text-[13px] text-muted print:hidden">
@@ -136,12 +208,13 @@ export function ProtocolDocument({
 
       <div className="mt-10 flex justify-between gap-6 font-bold">
         <span>
-          {D.preparedBy}: {details.secretary || "……………………"}
+          {D.preparedBy}: {secretary || "……………………"}
         </span>
         <span className="text-right">
           {D.approvedBy}: {details.approver || "……………………"}
         </span>
       </div>
+      </PageFrame>
     </article>
   );
 }

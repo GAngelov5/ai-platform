@@ -7,15 +7,18 @@ import { Body, Controller, Delete, Get, Headers, HttpCode, Inject, Param, Patch,
 import { MeetingBotError } from "@platform/connectors";
 import {
   InviteMeetingBotRequestSchema,
+  ParseAgendaRequestSchema,
   UpdateMeetingProtocolRequestSchema,
   UpdateMeetingRequestSchema,
   type MeetingDetail,
   type MeetingView,
+  type ParseAgendaResponse,
 } from "@platform/contracts";
 import { NotFoundOrForbiddenError, type TrustedContext } from "@platform/security";
 import type { Request, Response } from "express";
 import { Ctx } from "../auth/decorators.js";
 import type { PlatformDeps } from "../deps.js";
+import { MAX_AGENDA_BYTES } from "../meeting-agenda.js";
 import { recordingName, type MeetingCaptureService } from "../meetings.service.js";
 import { DEPS } from "../tokens.js";
 
@@ -24,6 +27,20 @@ const tooLarge = (limit: number) => new MeetingBotError("too_large", `The record
 /** An added transcript's largest size: a day-long meeting's transcript is well under 1 MB. */
 const MAX_TRANSCRIPT_BYTES = 2 * 1024 * 1024;
 const transcriptTooLarge = () => new MeetingBotError("too_large", "The transcript is larger than 2 MB.");
+const agendaTooLarge = () => new MeetingBotError("too_large", "The agenda file is larger than 2 MB.");
+
+/** The request body, refused once it grows past `max` bytes. */
+async function readBody(req: Request, max: number, tooLarge: () => Error): Promise<Buffer> {
+  if (Number(req.headers["content-length"]) > max) throw tooLarge();
+  const chunks: Buffer[] = [];
+  let bytes = 0;
+  for await (const chunk of req as AsyncIterable<Buffer>) {
+    bytes += chunk.length;
+    if (bytes > max) throw tooLarge();
+    chunks.push(chunk);
+  }
+  return Buffer.concat(chunks);
+}
 
 /** Meetings: added transcripts, uploaded recordings and the notetaker bot. Every route answers 404 when meetings are off. */
 @Controller("meetings")
@@ -53,15 +70,8 @@ export class MeetingsController {
   @Post("transcripts")
   async importTranscript(@Ctx() ctx: TrustedContext, @Req() req: Request, @Headers("x-file-name") fileName: string | undefined): Promise<MeetingView> {
     const service = this.service;
-    if (Number(req.headers["content-length"]) > MAX_TRANSCRIPT_BYTES) throw transcriptTooLarge();
-    const chunks: Buffer[] = [];
-    let bytes = 0;
-    for await (const chunk of req as AsyncIterable<Buffer>) {
-      bytes += chunk.length;
-      if (bytes > MAX_TRANSCRIPT_BYTES) throw transcriptTooLarge();
-      chunks.push(chunk);
-    }
-    return service.importTranscript(ctx, { fileName: recordingName(fileName ?? "transcript"), text: Buffer.concat(chunks).toString("utf8") });
+    const body = await readBody(req, MAX_TRANSCRIPT_BYTES, transcriptTooLarge);
+    return service.importTranscript(ctx, { fileName: recordingName(fileName ?? "transcript"), text: body.toString("utf8") });
   }
 
   /**
@@ -107,6 +117,16 @@ export class MeetingsController {
     res.send(logo.data);
   }
 
+  /** The company letterhead across the top of every page of a protocol. */
+  @Get("protocol-letterhead")
+  async letterhead(@Res() res: Response): Promise<void> {
+    const image = await this.service.logo("letterhead");
+    if (!image) throw new NotFoundOrForbiddenError();
+    res.setHeader("content-type", image.type);
+    res.setHeader("cache-control", "private, max-age=3600");
+    res.send(image.data);
+  }
+
   @Get(":id")
   detail(@Ctx() ctx: TrustedContext, @Param("id") id: string): Promise<MeetingDetail> {
     return this.service.detail(ctx, id);
@@ -118,7 +138,26 @@ export class MeetingsController {
     return this.service.update(ctx, id, UpdateMeetingRequestSchema.parse(body));
   }
 
-  /** Deletes the meeting, its transcript, protocol and kept recording. */
+  /**
+   * An agenda file (.doc, .docx or .txt; the request body is the file, its name in the
+   * `x-file-name` header) read into the meeting's agenda text, without links or passcodes.
+   */
+  @Post(":id/agenda-file")
+  @HttpCode(200)
+  async agendaFile(@Ctx() ctx: TrustedContext, @Param("id") id: string, @Req() req: Request, @Headers("x-file-name") fileName: string | undefined): Promise<MeetingDetail> {
+    const service = this.service;
+    const data = await readBody(req, MAX_AGENDA_BYTES, agendaTooLarge);
+    return service.agendaFile(ctx, id, { fileName: recordingName(fileName ?? "agenda"), data });
+  }
+
+  /** Reads the agenda text into a plan for a person to check (nothing is saved; the plan is saved with the details). */
+  @Post(":id/agenda/parse")
+  @HttpCode(200)
+  parseAgenda(@Ctx() ctx: TrustedContext, @Param("id") id: string, @Body() body: unknown): Promise<ParseAgendaResponse> {
+    return this.service.parseAgenda(ctx, id, ParseAgendaRequestSchema.parse(body ?? {}));
+  }
+
+  /** Deletes the meeting, its transcript, protocol and kept recording; an approved protocol is never deleted. */
   @Delete(":id")
   @HttpCode(204)
   async remove(@Ctx() ctx: TrustedContext, @Param("id") id: string): Promise<void> {
@@ -165,18 +204,19 @@ export class MeetingsController {
     return this.service.updateProtocol(ctx, id, UpdateMeetingProtocolRequestSchema.parse(body));
   }
 
-  /** Approves the protocol and locks it; every open question must be answered or dismissed first. */
+  /** A new version of an approved protocol: a draft copy linked to it (201), or the draft already made (200). */
+  @Post(":id/versions")
+  async newVersion(@Ctx() ctx: TrustedContext, @Param("id") id: string, @Res({ passthrough: true }) res: Response): Promise<MeetingDetail> {
+    const { created, detail } = await this.service.newVersion(ctx, id);
+    res.status(created ? 201 : 200);
+    return detail;
+  }
+
+  /** Approves (signs) the protocol, which makes it final; every open question must be answered or dismissed first. */
   @Post(":id/approve")
   @HttpCode(200)
   approve(@Ctx() ctx: TrustedContext, @Param("id") id: string): Promise<MeetingDetail> {
     return this.service.approve(ctx, id);
-  }
-
-  /** Unlocks an approved protocol. */
-  @Post(":id/unapprove")
-  @HttpCode(200)
-  unapprove(@Ctx() ctx: TrustedContext, @Param("id") id: string): Promise<MeetingDetail> {
-    return this.service.unapprove(ctx, id);
   }
 
   /** The protocol as a Word document in the company's format. */

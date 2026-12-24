@@ -1,0 +1,3 @@
+ALTER TABLE "meeting_captures" ADD COLUMN "version" integer DEFAULT 1 NOT NULL;--> statement-breakpoint
+ALTER TABLE "meeting_captures" ADD COLUMN "previous_version_id" uuid;--> statement-breakpoint
+ALTER TABLE "meeting_captures" ADD CONSTRAINT "meeting_captures_previous_version_id_meeting_captures_id_fk" FOREIGN KEY ("previous_version_id") REFERENCES "public"."meeting_captures"("id") ON DELETE set null ON UPDATE no action;

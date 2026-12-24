@@ -226,6 +226,7 @@ export async function buildDeps(input: {
         maxUploadBytes: m.transcriber?.maxUploadBytes,
         recordingsDir: m.recordingsDir,
         protocolLogo: m.protocolLogo,
+        protocolLetterhead: m.protocolLetterhead,
         defaults: m.defaults,
         botName: m.botName,
         model,

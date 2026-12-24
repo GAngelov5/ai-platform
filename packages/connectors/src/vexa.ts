@@ -25,7 +25,10 @@ export type MeetingBotErrorCode =
   | "too_long"
   | "transcriber_unavailable"
   // Added transcripts.
-  | "empty_transcript";
+  | "empty_transcript"
+  // Agenda files.
+  | "unsupported_file"
+  | "agenda_not_read";
 
 /** A failure the user can act on; `message` is safe to show. */
 export class MeetingBotError extends Error {

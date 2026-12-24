@@ -1,7 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import type { MeetingDetail, MeetingProtocol, MeetingView, ProtocolLabel, UpdateMeetingProtocolRequest } from "@platform/contracts";
+import { useRouter } from "next/navigation";
+import type { MeetingDetail, MeetingDetails, MeetingProtocol, MeetingView, ProtocolLabel, UpdateMeetingProtocolRequest } from "@platform/contracts";
 import { useT } from "@platform/ui";
 import { api } from "../../lib/api";
 import { rewriteProtocol } from "./meetingActions";
@@ -10,6 +11,10 @@ import { rewriteProtocol } from "./meetingActions";
 export type ProtocolBody = UpdateMeetingProtocolRequest["protocol"];
 export type ProtocolPointBody = ProtocolBody["points"][number];
 export type ProtocolTaskBody = ProtocolBody["tasks"][number];
+
+/** When the meeting started, paused and ended, in the order printed. */
+export const TIME_KEYS = ["start", "break", "end"] as const;
+type TimeKey = (typeof TIME_KEYS)[number];
 
 export interface DocWords {
   title: string;
@@ -25,6 +30,15 @@ export interface DocWords {
   point: string;
   preparedBy: string;
   approvedBy: string;
+  /** The roles from the agenda, in the header. */
+  chair: string;
+  timekeeper: string;
+  keptBy: string;
+  /** Before the owners of an agenda topic. */
+  owners: string;
+  /** Heads the points that were not on the agenda. */
+  extra: string;
+  times: Record<TimeKey, string>;
 }
 
 /** The document's own words: the company's protocol format, in the meeting's language. */
@@ -42,6 +56,12 @@ export const DOC = {
     point: "т.",
     preparedBy: "Изготвил",
     approvedBy: "Утвърдил",
+    chair: "Водещ на срещата",
+    timekeeper: "Отговорник за времето",
+    keptBy: "Протокол води",
+    owners: "Собственик на темата",
+    extra: "Допълнителни теми извън дневния ред",
+    times: { start: "Старт", break: "Почивка", end: "Край" },
   },
   en: {
     title: "MINUTES",
@@ -56,6 +76,12 @@ export const DOC = {
     point: "pt.",
     preparedBy: "Prepared by",
     approvedBy: "Approved by",
+    chair: "Chair",
+    timekeeper: "Timekeeper",
+    keptBy: "Minutes taken by",
+    owners: "Topic owner",
+    extra: "Topics outside the agenda",
+    times: { start: "Start", break: "Break", end: "End" },
   },
 } as const satisfies Record<"bg" | "en", DocWords>;
 export const docWords = (m: MeetingView): DocWords => DOC[m.language === "en" ? "en" : "bg"];
@@ -74,17 +100,24 @@ export const bodyOf = (p: MeetingProtocol): ProtocolBody => ({
   date: p.date,
   time: p.time,
   participants: p.participants,
+  times: p.times,
   points: p.points,
   tasks: p.tasks,
   questions: p.questions,
 });
+
+/** The rows of the task table. An older protocol's decision rows are left out: they are already in their points. */
+export const tasksOf = (p: Pick<ProtocolBody, "tasks">) => p.tasks.filter((x) => x.kind !== "decision");
+
+/** Who takes the minutes: from the details, else from the agenda's roles. */
+export const secretaryOf = (d: MeetingDetails) => d.secretary || d.agendaPlan?.roles.secretary || "";
 
 /** Empty lines people left are dropped rather than refused by the API. */
 export const cleanBody = (raw: ProtocolBody): ProtocolBody => ({
   ...raw,
   participants: raw.participants.map((x) => x.trim()).filter(Boolean),
   points: raw.points.map((pt) => ({ ...pt, items: pt.items.filter((it) => it.text.trim()) })),
-  tasks: raw.tasks.filter((x) => x.task.trim()),
+  tasks: raw.tasks.flatMap((x) => (x.task.trim() ? [{ ...x, owners: x.owners.map((o) => o.trim()).filter(Boolean) }] : [])),
 });
 
 /** Saves the whole protocol as it now reads (the same request from the meeting page and from the editor). */
@@ -94,8 +127,8 @@ export const saveProtocol = (meetingId: string, raw: ProtocolBody) => api<Meetin
 export const SAVED_MS = 2500;
 
 /**
- * The protocol's light actions on the meeting page: tick a task, answer a question, approve or
- * unlock, write it again. One busy flag and one error for all of them, as they change the same protocol.
+ * The protocol's light actions on the meeting page: tick a task, answer a question, approve,
+ * start a new version of an approved one, write it again. One busy flag and one error for all of them, as they change the same protocol.
  */
 export function useProtocolActions({
   detail,
@@ -109,6 +142,7 @@ export function useProtocolActions({
   errorText: (error: unknown) => string;
 }) {
   const { t } = useT();
+  const router = useRouter();
   const { meeting, protocol } = detail;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
@@ -141,7 +175,18 @@ export function useProtocolActions({
     setTaskDone: (taskId: string, done: boolean) => save((p) => ({ ...p, tasks: p.tasks.map((x) => (x.id === taskId ? { ...x, done } : x)) })),
     answer: (questionId: string, status: ProtocolBody["questions"][number]["status"]) =>
       save((p) => ({ ...p, questions: p.questions.map((x) => (x.id === questionId ? { ...x, status } : x)) })),
-    approve: (on: boolean) => run(async () => onDetail(await api<MeetingDetail>(`/api/meetings/${meeting.id}/${on ? "approve" : "unapprove"}`, { method: "POST" }))),
+    /** Approval is final, so it is asked about first. */
+    approve: () =>
+      run(async () => {
+        if (!window.confirm(t("meetings.protocol.approveConfirm"))) return;
+        onDetail(await api<MeetingDetail>(`/api/meetings/${meeting.id}/approve`, { method: "POST" }));
+      }),
+    /** A draft copy of the approved protocol to change, opened straight away (a draft already made is opened again). */
+    newVersion: () =>
+      run(async () => {
+        const d = await api<MeetingDetail>(`/api/meetings/${meeting.id}/versions`, { method: "POST" });
+        router.push(`/meetings/${d.meeting.id}`);
+      }),
     rewrite: () =>
       run(async () => {
         if (protocol?.editedAt && !window.confirm(t("meetings.protocol.rewriteConfirm"))) return;

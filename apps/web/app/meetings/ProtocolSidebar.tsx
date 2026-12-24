@@ -3,15 +3,14 @@
 import Link from "next/link";
 import type { MeetingDetail, MeetingProtocol } from "@platform/contracts";
 import { useT } from "@platform/ui";
-import { MeetingDetailsBox } from "./MeetingDetailsBox";
-import { docWords, type useProtocolActions } from "./protocol";
+import { docWords, secretaryOf, tasksOf, type useProtocolActions } from "./protocol";
 import { buttonClass, primaryClass } from "./ui";
 
 export const sideBox = "flex flex-col gap-2 rounded-xl border border-line bg-surface px-4 py-3";
 
 /**
  * Beside the protocol: its status and counts, the model's questions, approval, the meeting's
- * details and downloads. Everything here works in place; editing the text is its own page.
+ * details and downloads. Editing the text and the details each have their own page.
  */
 export function ProtocolSidebar({
   detail,
@@ -20,8 +19,6 @@ export function ProtocolSidebar({
   saved,
   showLabels,
   onShowLabels,
-  onDetail,
-  errorText,
 }: {
   detail: MeetingDetail;
   protocol: MeetingProtocol;
@@ -30,8 +27,6 @@ export function ProtocolSidebar({
   saved: boolean;
   showLabels: boolean;
   onShowLabels: (on: boolean) => void;
-  onDetail: (d: MeetingDetail) => void;
-  errorText: (error: unknown) => string;
 }) {
   const { t, when } = useT();
   const { meeting, details } = detail;
@@ -81,21 +76,16 @@ export function ProtocolSidebar({
         <h2 className="m-0 text-[14px] font-bold">{t("meetings.protocol.approval")}</h2>
         <dl className="m-0 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">
           <dt className="text-ink-2">{D.preparedBy}</dt>
-          <dd className="m-0 font-semibold">{details.secretary || "—"}</dd>
+          <dd className="m-0 font-semibold">{secretaryOf(details) || "—"}</dd>
           <dt className="text-ink-2">{D.approvedBy}</dt>
           <dd className={`m-0 font-semibold ${locked ? "text-brand" : "text-warn-ink"}`}>{locked ? `✓ ${details.approver}` : t("meetings.protocol.waitingSignature")}</dd>
         </dl>
         {approvedAt !== null ? (
-          <>
-            <p className="m-0 text-sm font-semibold text-brand">{t("meetings.protocol.approvedAt", { when: when(approvedAt) })}</p>
-            <button type="button" disabled={busy} onClick={() => void actions.approve(false)} className={buttonClass}>
-              {t("meetings.protocol.unlock")}
-            </button>
-          </>
+          <p className="m-0 text-sm font-semibold text-brand">{t("meetings.protocol.approvedAt", { when: when(approvedAt) })}</p>
         ) : open.length ? (
           <p className="m-0 text-[13px] text-muted">{t("meetings.protocol.answerFirst")}</p>
         ) : (
-          <button type="button" disabled={busy} onClick={() => void actions.approve(true)} className={primaryClass}>
+          <button type="button" disabled={busy} onClick={() => void actions.approve()} className={primaryClass}>
             {t("meetings.protocol.approve")}
           </button>
         )}
@@ -108,7 +98,7 @@ export function ProtocolSidebar({
           <dt className="text-ink-2">{t("meetings.protocol.points")}</dt>
           <dd className="m-0 font-bold">{protocol.points.length}</dd>
           <dt className="text-ink-2">{t("meetings.protocol.tasks")}</dt>
-          <dd className="m-0 font-bold">{protocol.tasks.length}</dd>
+          <dd className="m-0 font-bold">{tasksOf(protocol).length}</dd>
           <dt className="text-ink-2">{t("meetings.protocol.openQuestions")}</dt>
           <dd className={`m-0 font-bold ${open.length ? "text-warn-ink" : ""}`}>{open.length}</dd>
         </dl>
@@ -130,7 +120,15 @@ export function ProtocolSidebar({
         )}
       </section>
 
-      <MeetingDetailsBox key={meeting.id} meeting={meeting} details={details} onDetail={onDetail} errorText={errorText} className={sideBox} />
+      <section className={sideBox} aria-label={t("meetings.details.title")}>
+        <h2 className="m-0 text-[14px] font-bold">{t("meetings.details.title")}</h2>
+        <p className="m-0 text-[13px] text-muted">{t("meetings.details.sideHint")}</p>
+        <div className="flex">
+          <Link href={`/meetings/${meeting.id}/details`} className={`${buttonClass} inline-flex items-center !text-ink no-underline`}>
+            {t(locked ? "meetings.details.view" : "meetings.details.edit")}
+          </Link>
+        </div>
+      </section>
 
       <section className={sideBox} aria-label={t("meetings.protocol.downloads")}>
         <h2 className="m-0 text-[14px] font-bold">{t("meetings.protocol.downloads")}</h2>

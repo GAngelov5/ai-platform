@@ -1,13 +1,13 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import Link from "next/link";
 import type { MeetingView } from "@platform/contracts";
 import { useT, type MessageKey } from "@platform/ui";
 import { api } from "../../lib/api";
 import { useSession } from "../../lib/useSession";
 import { Header } from "../Header";
-import { afterwards, badgeOf, badgeText, inProgress, LANG_KEY, lengthText, LIST_FILTERS, matchesFilter, matchesSearch, platformName, sourceOf, titleOf, type ListFilter } from "./meetingView";
+import { afterwards, badgeOf, badgeText, inProgress, LANG_KEY, lengthText, LIST_FILTERS, matchesFilter, matchesSearch, platformName, sourceOf, titleOf, versionRows, type ListFilter, type MeetingRow } from "./meetingView";
 import { buttonClass, primaryClass } from "./ui";
 
 /** How often the list is checked again while a meeting in it is live, being transcribed, or its protocol is being written. */
@@ -15,7 +15,8 @@ const LIST_POLL_MS = 5000;
 
 const FILTER_KEY = { all: "meetings.filter.all", attention: "meetings.filter.attention", approved: "meetings.filter.approved" } as const satisfies Record<ListFilter, MessageKey>;
 
-const newestFirst = (list: MeetingView[]) => list.toSorted((a, b) => b.createdAt.localeCompare(a.createdAt));
+const versionsOf = (row: MeetingRow) => (row.previous ? [row.meeting, row.previous] : [row.meeting]);
+const inFilter = (row: MeetingRow, f: ListFilter) => versionsOf(row).some((m) => matchesFilter(m, f));
 
 /** All of a person's meetings, newest first. Creating one is its own page. */
 export default function MeetingsPage() {
@@ -35,7 +36,7 @@ export default function MeetingsPage() {
     let timer: ReturnType<typeof setTimeout> | undefined;
     const load = async () => {
       try {
-        const list = newestFirst(await api<MeetingView[]>("/api/meetings"));
+        const list = await api<MeetingView[]>("/api/meetings");
         if (cancelled) return;
         setMeetings(list);
         if (list.some(inProgress)) {
@@ -57,8 +58,12 @@ export default function MeetingsPage() {
   /** What a row shows under its title: the file name or link when the title is the meeting type. */
   const secondary = (m: MeetingView) => (m.title?.trim() ? (afterwards(m) ? m.meetingLink : sourceOf(t, m)) : afterwards(m) ? "" : sourceOf(t, m));
   const sourceText = (m: MeetingView) => `${platformName(t, m.platform)} · ${t(LANG_KEY[m.language])}`;
-  const shown = (meetings ?? []).filter((m) => matchesFilter(m, filter) && matchesSearch([titleOf(t, m), secondary(m), sourceText(m), when(m.createdAt)], query));
-  const count = (f: ListFilter) => (meetings ?? []).filter((m) => matchesFilter(m, f)).length;
+  // A row is shown (and counted once) when either of its versions fits: an approved protocol with a new draft is still approved.
+  const rows = versionRows(meetings ?? []);
+  const inSearch = (row: MeetingRow) => versionsOf(row).some((m) => matchesSearch([titleOf(t, m), secondary(m), sourceText(m), when(m.createdAt)], query));
+  const shown = rows.filter((row) => inFilter(row, filter) && inSearch(row));
+  const count = (f: ListFilter) => rows.filter((row) => inFilter(row, f)).length;
+  const previousText = (m: MeetingView) => (m.approvedAt ? t("meetings.previousVersionRow", { n: m.version, when: when(m.approvedAt) }) : t("meetings.version", { n: m.version }));
 
   const badge = (m: MeetingView) => (
     <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-bold whitespace-nowrap ${badgeOf(m)}`}>
@@ -142,8 +147,9 @@ export default function MeetingsPage() {
                     </tr>
                   </thead>
                   <tbody>
-                    {shown.map((m) => (
-                      <tr key={m.id} className="relative hover:bg-panel [&:not(:last-child)>td]:border-b [&>td]:border-line">
+                    {shown.map(({ meeting: m, previous }) => (
+                      <Fragment key={m.id}>
+                      <tr className="relative hover:bg-panel [&:not(:last-child)>td]:border-b [&>td]:border-line">
                         <td className="max-w-[420px] px-4 py-3">
                           {/* The title's link covers the whole row, so a click anywhere opens the meeting. */}
                           <Link href={`/meetings/${m.id}`} className="block truncate font-bold text-ink no-underline after:absolute after:inset-0 hover:text-brand">
@@ -156,12 +162,23 @@ export default function MeetingsPage() {
                         <td className="px-4 py-3 whitespace-nowrap text-ink-2 tabular-nums">{lengthText(m.durationSeconds)}</td>
                         <td className="px-4 py-3">{badge(m)}</td>
                       </tr>
+                      {/* The approved version the draft above replaces, to open and copy from. */}
+                      {previous && (
+                        <tr className="relative bg-panel hover:text-brand [&:not(:last-child)>td]:border-b [&>td]:border-line">
+                          <td colSpan={5} className="px-4 py-1.5 pl-8 text-[12.5px]">
+                            <Link href={`/meetings/${previous.id}`} className="text-muted no-underline after:absolute after:inset-0 hover:text-brand">
+                              {previousText(previous)}
+                            </Link>
+                          </td>
+                        </tr>
+                      )}
+                      </Fragment>
                     ))}
                   </tbody>
                 </table>
 
                 <ul className="m-0 flex flex-col gap-2 p-0 md:hidden">
-                  {shown.map((m) => (
+                  {shown.map(({ meeting: m, previous }) => (
                     <li key={m.id} className="list-none">
                       <Link href={`/meetings/${m.id}`} className="flex min-h-[68px] flex-col gap-1 rounded-[14px] border border-line bg-surface px-3.5 py-3 text-ink no-underline hover:border-line-strong">
                         <span className="min-w-0 truncate font-bold">{titleOf(t, m)}</span>
@@ -170,6 +187,11 @@ export default function MeetingsPage() {
                           {badge(m)}
                         </span>
                       </Link>
+                      {previous && (
+                        <Link href={`/meetings/${previous.id}`} className="mt-1 ml-4 flex min-h-9 items-center rounded-[10px] border border-line bg-panel px-3 text-[12.5px] text-muted no-underline">
+                          {previousText(previous)}
+                        </Link>
+                      )}
                     </li>
                   ))}
                 </ul>
