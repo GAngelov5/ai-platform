@@ -68,7 +68,7 @@ Details, acceptance criteria and checks are in `todo.md`, next to this file.
 
 ### Phase 1: Start
 - [x] Task 1: API to create, list, rename and delete bootcamps, with the on/off setting
-- [ ] Task 2: Bootcamp list, "New bootcamp" and the navigation link
+- [x] Task 2: Bootcamp list, "New bootcamp" and the navigation link
 
 **Checkpoint A:** a bootcamp can be created and deleted in the browser. Other users get 404. Existing tests pass.
 

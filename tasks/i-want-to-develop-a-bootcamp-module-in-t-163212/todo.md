@@ -33,15 +33,15 @@ Plan: `tasks/i-want-to-develop-a-bootcamp-module-in-t-163212/plan.md`. Spec: `sp
 - Wiring: `app.ts`, `deps.ts`, `errors.ts`, `health.controller.ts`
 **Scope:** L. Most files get only a few lines of wiring, and splitting it would leave a table that nothing uses.
 
-- [ ] ### Task 2: Bootcamp list, "New bootcamp" and the navigation link
+- [x] ### Task 2: Bootcamp list, "New bootcamp" and the navigation link
 **Description:** `/bootcamp` with the list and the start form, and an empty `/bootcamp/[id]` page with its tabs.
 **Acceptance criteria:**
-- [ ] "Bootcamp" is the first navigation link, and is hidden when the feature is off (AC1, AC17).
-- [ ] The start form asks for a name and language, and says whether answers stay on the local model or go to an external one. With the fake model it says that drafts, suggestions and the plan need a real one.
-- [ ] The list shows name, stage reached or "Plan ready", and date. Rename works. Delete asks for confirmation.
+- [x] "Bootcamp" is the first navigation link, and is hidden when the feature is off (AC1, AC17).
+- [x] The start form asks for a name and language, and says whether answers stay on the local model or go to an external one. With the fake model it says that drafts, suggestions and the plan need a real one.
+- [x] The list shows name, stage reached or "Plan ready", and date. Rename works. Delete asks for confirmation.
 **Verification:**
-- [ ] First Playwright test in `10-bootcamp.spec.ts`: create, see it in the list, rename, delete, and feature off.
-- [ ] Existing e2e tests still pass with the new link.
+- [x] First Playwright test in `10-bootcamp.spec.ts`: create, see it in the list, rename, delete, and feature off.
+- [x] Existing e2e tests still pass with the new link.
 **Dependencies:** 1
 **Files:** `apps/web/app/bootcamp/page.tsx`, `NewBootcamp.tsx`, `[id]/page.tsx` (new), `Header.tsx`
 **Scope:** M
