@@ -116,6 +116,11 @@ const clamp = (n: number, min: number, max: number) => Math.min(max, Math.max(mi
 const nearest = <T extends number>(steps: readonly [T, ...T[]], n: number): T => steps.reduce((best, s) => (Math.abs(s - n) < Math.abs(best - n) ? s : best), steps[0]);
 /** 0.8 and 80 both mean 80%. */
 const asPercent = (n: number) => (n > 0 && n <= 1 ? n * 100 : n);
+/** 0.2 to 0.5 means 20 to 50%, but 1 to 5 means 1 to 5%: both ends are read the same way. */
+const reductionOf = (ends: readonly [number, number]) => {
+  const parts = ends.every((n) => n <= 1) && ends.some((n) => !Number.isInteger(n));
+  return ends.map((n) => Math.round(clamp(parts ? n * 100 : n, 0, MAX_REDUCTION)));
+};
 /** Rounded down when it isn't clear: 65% is not yet 80%. */
 const confidenceOf = (n: number | null) => CONFIDENCE_STEPS.toReversed().find((s) => n !== null && asPercent(n) >= s - 10) ?? CONFIDENCE_STEPS[0];
 
@@ -148,7 +153,7 @@ function readImprovements(raw: z.output<typeof RawPlan>["improvements"], problem
       const title = clean(r.title) || (/^.*?[.!?](?=\s|$)/.exec(change)?.[0] ?? change);
       // Without the model's estimates there would be nothing to rank it by, and code doesn't guess.
       if (problem === undefined || title === "" || r.impact === null || r.effort === null || r.reduction_low === null || r.reduction_high === null) return [];
-      const ends = [r.reduction_low, r.reduction_high].map((n) => Math.round(clamp(asPercent(n), 0, MAX_REDUCTION)));
+      const ends = reductionOf([r.reduction_low, r.reduction_high]);
       const days = clamp(Math.round(r.test_days ?? MAX_TEST_DAYS), 1, MAX_TEST_DAYS);
       return [
         {

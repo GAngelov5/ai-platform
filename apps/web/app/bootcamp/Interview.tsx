@@ -285,6 +285,8 @@ function AnswerForm<V extends AnyAnswerValue>({
     setProblem("failed");
     setRetry(undefined);
   };
+  /** Skipping never throws a saved answer away; "I don't know" replaces it. */
+  const skip = () => (saved?.state === "answered" ? move(nextOf(id)) : send("skipped", nextOf(id)));
   const clearDraft = async () => {
     setBusy(true);
     const result = await bootcamp.clearDraft(id);
@@ -347,7 +349,7 @@ function AnswerForm<V extends AnyAnswerValue>({
             {t("bootcamp.back1")}
           </button>
         )}
-        <button type="button" disabled={busy} onClick={() => void send("skipped", nextOf(id))} className={buttonClass}>
+        <button type="button" disabled={busy} onClick={() => void skip()} className={buttonClass}>
           {t("bootcamp.skip")}
         </button>
         <button type="button" disabled={busy} onClick={() => void send("unknown", nextOf(id))} className={buttonClass}>

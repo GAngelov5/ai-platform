@@ -52,7 +52,7 @@ const finish = async (d: BootcampDetail, client = alice, body: { state: string; 
 const read = async (d: BootcampDetail) => (await alice.req("GET", `/api/bootcamps/${d.bootcamp.id}`)).detail;
 const planOf = (d: BootcampDetail): PlanView => d.plan;
 const writeAgain = (d: BootcampDetail) => alice.req("POST", `/api/bootcamps/${d.bootcamp.id}/plan`);
-const adjust = (d: BootcampDetail, adjustments: PlanAdjustments) => alice.req("PATCH", `/api/bootcamps/${d.bootcamp.id}/plan`, { revision: d.bootcamp.revision, adjustments });
+const adjust = (d: BootcampDetail, adjustments: PlanAdjustments) => alice.req("PATCH", `/api/bootcamps/${d.bootcamp.id}/plan`, { revision: d.bootcamp.revision, writtenAt: planOf(d).writtenAt ?? "", adjustments });
 
 /** Holds the model's answer back until `release` is called. */
 function gate() {
@@ -119,7 +119,7 @@ describe("the plan starts by itself", () => {
     const d = await withPlan();
     const bob = await api.as("bob");
     expect((await bob.req("POST", `/api/bootcamps/${d.bootcamp.id}/plan`)).status).toBe(404);
-    expect((await bob.req("PATCH", `/api/bootcamps/${d.bootcamp.id}/plan`, { revision: d.bootcamp.revision, adjustments: planOf(d).adjustments })).status).toBe(404);
+    expect((await bob.req("PATCH", `/api/bootcamps/${d.bootcamp.id}/plan`, { revision: d.bootcamp.revision, writtenAt: planOf(d).writtenAt, adjustments: planOf(d).adjustments })).status).toBe(404);
   });
 });
 
@@ -204,7 +204,19 @@ describe("adjusting the estimates", () => {
   it("is refused without a plan, or with values off the scales", async () => {
     expect(reasonOf(await adjust(await atTheLastQuestion(), change))).toBe("bootcamp_no_plan");
     const d = await withPlan();
-    expect((await alice.req("PATCH", `/api/bootcamps/${d.bootcamp.id}/plan`, { revision: d.bootcamp.revision, adjustments: { ...change, improvements: { a: { confidence: 90 } } } })).status).toBe(400);
+    expect((await alice.req("PATCH", `/api/bootcamps/${d.bootcamp.id}/plan`, { revision: d.bootcamp.revision, writtenAt: planOf(d).writtenAt, adjustments: { ...change, improvements: { a: { confidence: 90 } } } })).status).toBe(400);
+  });
+
+  it("is refused for a plan that was written again since: its improvements are other ones", async () => {
+    const old = await withPlan();
+    await writeAgain(old);
+    await finished(api);
+    const now = await read(old);
+    // Writing the plan isn't counted as a person's change, so the revision alone doesn't tell.
+    expect(now.bootcamp.revision).toBe(old.bootcamp.revision);
+    expect(reasonOf(await adjust(old, change))).toBe("bootcamp_conflict");
+    expect(planOf(await read(old)).adjustments).toEqual({ problems: {}, improvements: {}, costPerHour: null });
+    expect((await adjust(now, change)).status).toBe(200);
   });
 
   it("is replaced when the plan is written again", async () => {

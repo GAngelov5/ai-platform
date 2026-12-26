@@ -139,6 +139,19 @@ test.describe("the interview (AC3)", () => {
     expect(answers.q5).toEqual({ state: "answered", value: { measure: "Orders delivered on time", now: "80%", target: "97%" } });
   });
 
+  test("Skip on a question that has an answer goes on and keeps the answer", async ({ page }) => {
+    await signIn(page, "alice");
+    const id = await open(page);
+    await page.getByRole("textbox", { name: "What do you sell, and to whom?" }).fill("Bread and cakes for hotels");
+    await next(page);
+    await expect(page.getByText("Question 2 of 27")).toBeVisible();
+    await page.getByRole("button", { name: "Back" }).click();
+    await expect(page.getByText("Question 1 of 27")).toBeVisible();
+    await page.getByRole("button", { name: "Skip" }).click();
+    await expect(page.getByText("Question 2 of 27")).toBeVisible();
+    expect((await detailOf(page, id)).answers.q1).toEqual({ state: "answered", value: { text: "Bread and cakes for hotels" } });
+  });
+
   test("explains why a question is asked and names the method", async ({ page }) => {
     await signIn(page, "alice");
     await open(page);

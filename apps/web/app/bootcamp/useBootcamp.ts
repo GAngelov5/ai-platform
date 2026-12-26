@@ -120,7 +120,8 @@ export function useBootcamp(id: string | undefined) {
       analyse: (stage: BootcampStage) => send("POST", `/stages/${stage}/analysis`, () => undefined),
       /** Writes the plan, or writes it again. */
       writePlan: () => send("POST", "/plan", () => undefined),
-      adjustPlan: (adjustments: PlanAdjustments) => send("PATCH", "/plan", () => ({ revision: revision.current, adjustments })),
+      /** Saves the estimates of the plan that was written at `writtenAt`; a conflict when there is a newer one. */
+      adjustPlan: (writtenAt: string, adjustments: PlanAdjustments) => send("PATCH", "/plan", () => ({ revision: revision.current, writtenAt, adjustments })),
       editMap: (edit: MapEdit) => send("PUT", "/map", () => ({ revision: revision.current, edit })),
       /** Loads the bootcamp again, as someone else (another tab) left it. */
       reload: () => setLoadKey((k) => k + 1),

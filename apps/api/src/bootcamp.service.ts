@@ -337,6 +337,8 @@ export class BootcampService {
     const row = await this.save(ctx, id, req.revision, (current) => {
       const plan = planOf(current);
       if (plan.content === null) throw new BootcampError("no_plan", "There is no plan to change yet.");
+      // Written again since, perhaps in another window: the estimates are about improvements that are gone.
+      if (plan.writtenAt !== req.writtenAt) throw conflict();
       return { plan: { ...plan, adjustments: req.adjustments } };
     });
     return this.toDetail(row);

@@ -141,6 +141,18 @@ describe("what the model may not do", () => {
   });
 });
 
+describe("estimates the model writes in another way", () => {
+  it.each([
+    ["a range counts as its first number", { effort: "1-2 weeks", reduction_low: "20-40%", reduction_high: "40 to 60%" }, [1, 20, 40]],
+    ["parts of one are percentages", { reduction_low: 0.2, reduction_high: 0.5 }, [1, 20, 50]],
+    ["one percent isn't the whole", { reduction_low: 1, reduction_high: 5 }, [1, 1, 5]],
+    ["a decimal comma is one", { effort: "1,5" }, [1.5, 30, 50]],
+  ])("%s", async (_, change, expected) => {
+    const { content } = await write([goodPlan({ improvements: ["a", "b", "c"].map((title) => improvement(title, change)) })]);
+    expect(content.improvements.map((i) => [i.effort, i.reduction.low, i.reduction.high])).toEqual([expected, expected, expected]);
+  });
+});
+
 describe("answers of the model that aren't good enough", () => {
   it("are read out of a code fence and a sentence around it", async () => {
     expect((await write([`Here is the plan:\n\`\`\`json\n${JSON.stringify(goodPlan())}\n\`\`\`\nGood luck!`])).content.improvements).toHaveLength(3);

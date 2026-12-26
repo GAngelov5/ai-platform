@@ -69,8 +69,9 @@ export const modelList = <S extends z.ZodType>(item: S) =>
       }),
     );
 
-/** A number from the model, also when it is written as "80%"; null for anything else. */
+/** A number from the model, also when it is written as "80%"; the first one of a range such as "1-2 weeks"; null for anything else. */
 export const modelNumber = z.unknown().transform((v): number | null => {
-  const n = typeof v === "string" && /\d/.test(v) ? Number(v.replace(",", ".").replaceAll(/[^\d.]/g, "")) : v;
+  const written = typeof v === "string" ? /\d+(?:[.,]\d+)?/.exec(v)?.[0] : undefined;
+  const n = written === undefined ? v : Number(written.replace(",", "."));
   return typeof n === "number" && Number.isFinite(n) ? n : null;
 });

@@ -26,6 +26,9 @@ The full requirements are in
 - `revision` counts what people save. A save with an old revision gets 409
   `bootcamp_conflict`. Background jobs don't raise it, so a finished job
   never causes a conflict for the person typing.
+- Estimates are saved with the plan's `writtenAt`. If the plan was written
+  again since, they get the same 409, so they can't land on other
+  improvements.
 - Bootcamp content isn't added to the searchable knowledge base.
 
 ### 2. The map is calculated, not stored
@@ -125,6 +128,8 @@ escaped, so it can't add headings, lists or HTML.
 ## Assumptions made while building
 
 - Money is in euro.
+- Skip on a question that already has an answer goes on and keeps the
+  answer. "I don't know" replaces it.
 - The model may suggest items, but not connections.
 - Drafts are made for stages 1 to 4 only. Problems and figures come from
   the client.

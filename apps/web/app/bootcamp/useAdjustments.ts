@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useEffectEvent, useRef, useState } from "react";
-import type { PlanAdjustments } from "@platform/contracts";
+import type { PlanAdjustments, PlanView } from "@platform/contracts";
 import type { Bootcamp, SaveResult } from "./useBootcamp";
 
 const SAVE_AFTER_MS = 500;
@@ -10,14 +10,14 @@ const SAVE_AFTER_MS = 500;
  * The person's estimates: they count at once, and are saved a moment after the last change (or when
  * the page is left).
  */
-export function useAdjustments(bootcamp: Bootcamp, saved: PlanAdjustments) {
-  const [adjustments, setAdjustments] = useState(saved);
+export function useAdjustments(bootcamp: Bootcamp, plan: Pick<PlanView, "adjustments" | "writtenAt">) {
+  const [adjustments, setAdjustments] = useState(plan.adjustments);
   const [result, setResult] = useState<SaveResult>();
   const waiting = useRef<{ timer: ReturnType<typeof setTimeout>; next: PlanAdjustments } | undefined>(undefined);
 
   const save = async (next: PlanAdjustments) => {
     waiting.current = undefined;
-    setResult(await bootcamp.adjustPlan(next));
+    setResult(await bootcamp.adjustPlan(plan.writtenAt ?? "", next));
   };
   const change = (next: PlanAdjustments) => {
     setAdjustments(next);

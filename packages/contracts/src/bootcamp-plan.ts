@@ -101,5 +101,6 @@ export const PlanViewSchema = z.strictObject({
 });
 export type PlanView = z.infer<typeof PlanViewSchema>;
 
-export const AdjustPlanRequestSchema = z.strictObject({ revision: BootcampRevisionSchema, adjustments: PlanAdjustmentsSchema });
+/** `writtenAt` says which plan the estimates belong to: writing it again doesn't change the revision, but gives other improvements the same ids. */
+export const AdjustPlanRequestSchema = z.strictObject({ revision: BootcampRevisionSchema, writtenAt: z.string().max(40), adjustments: PlanAdjustmentsSchema });
 export type AdjustPlanRequest = z.infer<typeof AdjustPlanRequestSchema>;

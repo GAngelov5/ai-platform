@@ -53,7 +53,7 @@ function Section({ title, note, children }: { title: string; note?: string; chil
 
 function Content({ plan, content, bootcamp, detail, onQuestion, onItem }: { plan: Plan; content: PlanContent; bootcamp: Bootcamp; detail: BootcampDetail } & Links) {
   const { t, hours, money } = usePlanText();
-  const { adjustments, change, result, retry } = useAdjustments(bootcamp, plan.adjustments);
+  const { adjustments, change, result, retry } = useAdjustments(bootcamp, plan);
   const calculated = calculatePlan(content, adjustments);
   const { goal, outline } = content;
   const nothing = content.problems.length === 0;
