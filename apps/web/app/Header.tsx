@@ -64,7 +64,7 @@ export function Header({ me, config, onLogout, active = "none" }: { me?: MeRespo
         <span className="font-bold tracking-tight">{config?.brandName ?? "Company Brain"}</span>
       </a>
       {me && (
-        <nav aria-label="Main" className="ml-3 flex gap-0.5 text-sm">
+        <nav aria-label="Main" className="ml-3 flex flex-wrap gap-0.5 text-sm">
           {config?.bootcampEnabled && navLink("/bootcamp", t("nav.bootcamp"), "bootcamp")}
           {navLink("/chat", t("nav.assistants"), "assistants")}
           {navLink(

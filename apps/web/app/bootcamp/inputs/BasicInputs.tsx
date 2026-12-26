@@ -2,9 +2,8 @@
 
 import { useId, useState, type KeyboardEvent } from "react";
 import type { AnswerValue, BootcampQuestion } from "@platform/contracts";
-import { useT } from "@platform/ui";
+import { localeOf, useT } from "@platform/ui";
 import { buttonClass, inputClass, textareaClass } from "../../meetings/ui";
-import { usePlanText } from "../planText";
 import { readNumber } from "./typedNumber";
 
 /** Every input shows a value and reports the whole changed value; saving is the form's job. */
@@ -28,7 +27,7 @@ export const onEnter = (action: () => void) => (e: KeyboardEvent) => {
  * what was typed isn't a number, or counts as another number than it may look like.
  */
 export function NumberInput({ value, onChange, label, max, whole, className = "" }: { value: number | null; onChange: (n: number | null) => void; label: string; max: number; whole?: boolean; className?: string }) {
-  const { t, n } = usePlanText();
+  const { t, lang } = useT();
   const noteId = useId();
   const [initial] = useState(value === null ? "" : String(value));
   /** What was typed here; undefined until then. */
@@ -41,7 +40,10 @@ export function NumberInput({ value, onChange, label, max, whole, className = ""
   };
   const read = readNumber(typed ?? "");
   let note = read.invalid ? t("bootcamp.number.invalid") : "";
-  if (read.value !== null && (read.unclear || counted(read.value) !== read.value)) note = t("bootcamp.number.countedAs", { n: n(counted(read.value)) });
+  if (read.value !== null && (read.unclear || counted(read.value) !== read.value)) {
+    // Every decimal: a rounded note would state another number than the one that counts.
+    note = t("bootcamp.number.countedAs", { n: counted(read.value).toLocaleString(localeOf(lang), { maximumFractionDigits: 20 }) });
+  }
   return (
     <>
       <input

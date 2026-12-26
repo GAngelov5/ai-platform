@@ -110,7 +110,7 @@ test("a number with a thousands separator counts in full, and the page says how 
   await at(page, 21);
   const minutes = page.getByRole("group", { name: "Stocktaking" }).getByLabel("Minutes lost each time");
   const said = page.locator("form").getByText(/^Counted as /);
-  for (const [typed, stored, shown] of [["1,200", 1200, "1,200"], ["1 200", 1200, "1,200"], ["1.200", 1200, "1,200"], ["1,5", 1.5, undefined]] as const) {
+  for (const [typed, stored, shown] of [["1,200", 1200, "1,200"], ["1 200", 1200, "1,200"], ["1.200", 1200, "1,200"], ["1,200.50", 1200.5, "1,200.5"], ["0,125", 0.125, "0.125"], ["1,2345", 1.2345, "1.2345"], ["1,5", 1.5, undefined]] as const) {
     await giveFigures(page, "Stocktaking", { times: "1", minutes: typed, people: "1" });
     await (shown === undefined ? expect(said).toHaveCount(0) : expect(said).toHaveText(`Counted as ${shown}`));
     await next(page);
