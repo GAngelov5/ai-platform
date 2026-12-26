@@ -56,7 +56,7 @@ export default function BootcampPage() {
             <div hidden={tab !== "interview"}>
               <Interview bootcamp={bootcamp} detail={detail} visible={tab === "interview"} onDone={() => router.push(`/bootcamp/${id}?tab=plan`)} {...moves} />
             </div>
-            {tab === "map" && <MapView wide initial={search.get("item") ?? undefined} map={detail.map} onQuestion={openQuestion} />}
+            {tab === "map" && <MapView wide bootcamp={bootcamp} initial={search.get("item") ?? undefined} map={detail.map} onQuestion={openQuestion} />}
             {tab === "plan" && <PlanView bootcamp={bootcamp} detail={detail} onQuestion={openQuestion} onItem={(item) => router.push(`/bootcamp/${id}?tab=map&item=${encodeURIComponent(item)}`)} />}
             {tab === "preparation" && <p className="text-muted">{t("bootcamp.soon")}</p>}
           </>

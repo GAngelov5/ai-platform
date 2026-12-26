@@ -210,7 +210,7 @@ test.describe("stages 2 and 3: people, tools and records (AC3, AC4)", () => {
     await next(page);
 
     await at(page, 8);
-    await page.getByRole("checkbox", { name: "Office uses Email" }).check();
+    await page.getByRole("checkbox", { name: "Office uses Email", exact: true }).check();
     await page.getByRole("checkbox", { name: "Bakers uses Order book" }).check();
     await next(page);
     await at(page, 9);
@@ -386,7 +386,7 @@ test.describe("the map (AC4, AC6)", () => {
     await signIn(page, "alice");
     const id = await openAt(page, "q8", { q6: { teams: [...TEAMS_AND_TOOLS.q6.teams] }, q7: { items: [...TEAMS_AND_TOOLS.q7.items] } });
     await expect(mapPanel(page).getByRole("status")).toHaveText("Items: 2 · Connections: 0");
-    await page.getByRole("checkbox", { name: "Office uses Email" }).check();
+    await page.getByRole("checkbox", { name: "Office uses Email", exact: true }).check();
     await next(page);
     await expect(mapPanel(page).getByRole("status")).toHaveText("Items: 2 · Connections: 1");
 
@@ -394,7 +394,7 @@ test.describe("the map (AC4, AC6)", () => {
     const details = page.getByRole("complementary", { name: "Details" });
     await expect(details.getByRole("heading", { name: "Office" })).toBeFocused();
     await expect(details).toContainText("People: 3");
-    await details.getByRole("button", { name: "Office uses Email" }).click();
+    await details.getByRole("button", { name: "Office uses Email", exact: true }).click();
     await expect(details.getByRole("heading", { name: "Email" })).toBeFocused();
     await page.keyboard.press("Escape");
     await expect(mapPanel(page).getByRole("button", { name: "Email" })).toBeFocused();

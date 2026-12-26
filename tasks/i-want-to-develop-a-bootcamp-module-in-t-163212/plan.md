@@ -92,7 +92,7 @@ Details, acceptance criteria and checks are in `todo.md`, next to this file.
 
 ### Phase 4: Map editing
 - [x] Task 13: Map edits in the API
-- [ ] Task 14: Map editing on screen
+- [x] Task 14: Map editing on screen
 
 **Checkpoint D:** the map can be edited with the keyboard alone, and edits survive changed answers.
 

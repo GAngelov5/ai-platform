@@ -203,20 +203,20 @@ Plan: `tasks/i-want-to-develop-a-bootcamp-module-in-t-163212/plan.md`. Spec: `sp
 **Files:** `apps/api/src/bootcamp-map.ts`, `bootcamp.service.ts`, `bootcamp.controller.ts`, `packages/contracts/src/bootcamp.ts`
 **Scope:** M
 
-- [ ] ### Task 14: Map editing on screen
+- [x] ### Task 14: Map editing on screen
 **Description:** Editing from the item details and the list, on the Map tab and beside the interview.
 **Acceptance criteria:**
-- [ ] Items can be added, renamed, merged, connected and deleted, with the mouse or the keyboard alone (AC6).
-- [ ] Deleting an item that has connections says what else will disappear.
-- [ ] If there is already a plan, it becomes outdated after an edit.
+- [x] Items can be added, renamed, merged, connected and deleted, with the mouse or the keyboard alone (AC6).
+- [x] Deleting an item that has connections says what else will disappear.
+- [x] If there is already a plan, it becomes outdated after an edit.
 **Verification:**
-- [ ] Playwright: keyboard-only test covering every edit, then reload.
+- [x] Playwright: keyboard-only test covering every edit, then reload.
 **Dependencies:** 8, 12, 13
 **Files:** `apps/web/app/bootcamp/ItemEditor.tsx` (new), `ItemDetails.tsx`, `MapList.tsx`, `useBootcamp.ts`
 **Scope:** M
 
 ### Checkpoint D
-- [ ] The map can be edited with the keyboard alone, and edits survive changed answers.
+- [x] The map can be edited with the keyboard alone, and edits survive changed answers.
 
 ---
 

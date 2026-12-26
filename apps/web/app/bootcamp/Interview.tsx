@@ -81,7 +81,7 @@ export function Interview({ bootcamp, detail, go, onLeave, visible, onDone }: { 
       {id === undefined ? <Finished detail={detail} onBack={() => void bootcamp.move("q27")} /> : <Question key={`${id}-${bootcamp.loadKey}`} id={id} bootcamp={bootcamp} detail={detail} onLeave={onLeave} />}
         </div>
         <div className={`min-w-0 ${mapOpen ? "max-lg:order-first" : "max-lg:hidden"}`}>
-          {visible && <MapView map={detail.map} onQuestion={go} />}
+          {visible && <MapView bootcamp={bootcamp} map={detail.map} onQuestion={go} />}
         </div>
       </div>
     </div>

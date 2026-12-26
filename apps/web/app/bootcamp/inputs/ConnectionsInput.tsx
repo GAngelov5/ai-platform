@@ -12,7 +12,7 @@ type Link = AnswerValue<"q14">["links"][number];
 
 const MAX_LINKS = 60;
 
-function HowMany({ label, many, onChange }: { label: string; many: boolean; onChange: (many: boolean) => void }) {
+export function HowMany({ label, many, onChange }: { label: string; many: boolean; onChange: (many: boolean) => void }) {
   const { t } = useT();
   return (
     <select aria-label={label} value={many ? "many" : "one"} onChange={(e) => onChange(e.target.value === "many")} className={`${inputClass} !w-auto`}>

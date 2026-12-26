@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { AdjustPlanRequest, AnswerState, AnyAnswerValue, BootcampDetail, PlanAdjustments, QuestionId, SaveAnswerRequest, UpdateBootcampRequest } from "@platform/contracts";
+import type { AdjustPlanRequest, AnswerState, AnyAnswerValue, BootcampDetail, EditMapRequest, MapEdit, PlanAdjustments, QuestionId, SaveAnswerRequest, UpdateBootcampRequest } from "@platform/contracts";
 import { api, ApiRequestError } from "../../lib/api";
 
 const RETRY_MS = 5000;
@@ -86,7 +86,7 @@ export function useBootcamp(id: string | undefined) {
 
   /** Sends a change and shows what the server made of it. */
   const send = useCallback(
-    (method: string, path: string, body: () => SaveAnswerRequest | UpdateBootcampRequest | AdjustPlanRequest | undefined): Promise<SaveResult> => {
+    (method: string, path: string, body: () => SaveAnswerRequest | UpdateBootcampRequest | AdjustPlanRequest | EditMapRequest | undefined): Promise<SaveResult> => {
       const work = async (): Promise<SaveResult> => {
         sent.current += 1;
         try {
@@ -114,6 +114,7 @@ export function useBootcamp(id: string | undefined) {
       /** Writes the plan, or writes it again. */
       writePlan: () => send("POST", "/plan", () => undefined),
       adjustPlan: (adjustments: PlanAdjustments) => send("PATCH", "/plan", () => ({ revision: revision.current, adjustments })),
+      editMap: (edit: MapEdit) => send("PUT", "/map", () => ({ revision: revision.current, edit })),
       /** Loads the bootcamp again, as someone else (another tab) left it. */
       reload: () => setLoadKey((k) => k + 1),
     }),

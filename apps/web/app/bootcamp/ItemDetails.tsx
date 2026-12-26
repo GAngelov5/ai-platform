@@ -1,19 +1,11 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { isQuestionId, numberOfQuestion, questionOf, type BootcampMap, type MapDetail, type MapItem, type MapLink } from "@platform/contracts";
+import { isQuestionId, numberOfQuestion, questionOf, type BootcampMap, type MapDetail, type MapItem } from "@platform/contracts";
 import { useT } from "@platform/ui";
 import { buttonClass } from "../meetings/ui";
-
-/** A connection as a sentence; people's own ones also say how many: "One Customer places many Orders". */
-export function useSentence(map: BootcampMap) {
-  const { t } = useT();
-  const name = (id: string) => map.items.find((i) => i.id === id)?.name ?? "";
-  return (l: MapLink): string =>
-    l.kind === "relation"
-      ? t("bootcamp.sentence", { fromCount: t(l.fromMany ? "bootcamp.many" : "bootcamp.one"), from: name(l.from), verb: l.verb, toCount: t(l.toMany ? "bootcamp.manyLower" : "bootcamp.oneLower"), to: name(l.to) })
-      : `${name(l.from)} ${l.verb} ${name(l.to)}`;
-}
+import { ItemEditor, type EditMap } from "./ItemEditor";
+import { useSentence } from "./useSentence";
 
 export function StatusBadge({ status }: { status: MapItem["status"] }) {
   const { t } = useT();
@@ -21,10 +13,10 @@ export function StatusBadge({ status }: { status: MapItem["status"] }) {
   return <span className="rounded-full border border-dashed border-warn-line bg-warn-bg px-2 py-px text-[11.5px] font-semibold whitespace-nowrap text-warn-ink">? {t("bootcamp.suggested")}</span>;
 }
 
-function Part({ title, children }: { title: string; children: ReactNode }) {
+function Part({ title, id, children }: { title: string; /** For moving the focus to its heading. */ id?: string; children: ReactNode }) {
   return (
     <section className="mt-3">
-      <h4 className="text-[12.5px] font-semibold text-muted">{title}</h4>
+      <h4 id={id} tabIndex={id === undefined ? undefined : -1} className="text-[12.5px] font-semibold text-muted outline-none">{title}</h4>
       {children}
     </section>
   );
@@ -42,12 +34,25 @@ function Names({ rows }: { rows: readonly MapDetail[] }) {
   );
 }
 
-/** Everything the map knows about one item: its details, its connections and the answers it came from. */
-export function ItemDetails({ item, map, onSelect, onQuestion }: { item: MapItem; map: BootcampMap; onSelect: (id: string) => void; onQuestion: (position: string) => void }) {
+interface DetailsProps {
+  item: MapItem;
+  map: BootcampMap;
+  onSelect: (id: string | undefined) => void;
+  onQuestion: (position: string) => void;
+  onEdit: EditMap;
+}
+
+/** Everything the map knows about one item: its details, its connections and the answers it came from; and what can be changed. */
+export function ItemDetails({ item, map, onSelect, onQuestion, onEdit }: DetailsProps) {
   const { t, lang } = useT();
   const sentence = useSentence(map);
   const links = map.links.filter((l) => l.from === item.id || l.to === item.id);
   const { figures } = item;
+  const connections = `connections-${item.id}`;
+  const editLink = async (op: "confirm" | "disconnect", id: string) => {
+    // The button is gone afterwards, so the focus goes to the heading above it.
+    if (await onEdit({ op, id })) document.getElementById(connections)?.focus();
+  };
   const known = (n: number | null) => (n === null ? "?" : n.toLocaleString(lang));
   return (
     <div className="text-[14px]">
@@ -77,7 +82,7 @@ export function ItemDetails({ item, map, onSelect, onQuestion }: { item: MapItem
           <Names rows={item.stages} />
         </Part>
       )}
-      <Part title={t("bootcamp.connections")}>
+      <Part id={connections} title={t("bootcamp.connections")}>
         {links.length === 0 && <p className="text-muted">{t("bootcamp.noConnections")}</p>}
         <ul className="m-0 mt-1 flex list-none flex-col gap-1 p-0">
           {links.map((l) => {
@@ -92,6 +97,14 @@ export function ItemDetails({ item, map, onSelect, onQuestion }: { item: MapItem
                   sentence(l)
                 )}
                 <StatusBadge status={l.status} />
+                {l.status === "suggested" && (
+                  <button type="button" aria-label={t("bootcamp.edit.keepLink", { sentence: sentence(l) })} onClick={() => void editLink("confirm", l.id)} className={`${buttonClass} !px-2 py-0.5 !text-[13px]`}>
+                    {t("bootcamp.edit.keep")}
+                  </button>
+                )}
+                <button type="button" title={t("bootcamp.edit.remove")} aria-label={t("bootcamp.edit.disconnect", { sentence: sentence(l) })} onClick={() => void editLink("disconnect", l.id)} className={`${buttonClass} !px-2 py-0.5 !text-[13px]`}>
+                  <span aria-hidden>✕</span>
+                </button>
               </li>
             );
           })}
@@ -110,6 +123,7 @@ export function ItemDetails({ item, map, onSelect, onQuestion }: { item: MapItem
           )}
         </ul>
       </Part>
+      <ItemEditor item={item} map={map} onEdit={onEdit} onSelect={onSelect} />
     </div>
   );
 }

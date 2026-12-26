@@ -1,24 +1,57 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { BootcampMap, MapItem } from "@platform/contracts";
+import type { BootcampMap, MapEdit, MapItem } from "@platform/contracts";
 import { useT } from "@platform/ui";
 import { buttonClass } from "../meetings/ui";
 import { ItemDetails } from "./ItemDetails";
+import { AddItem } from "./ItemEditor";
 import { MapList } from "./MapList";
 import { layoutMap, type PlacedItem } from "./mapLayout";
+import type { Bootcamp, SaveResult } from "./useBootcamp";
+
+interface MapProps {
+  map: BootcampMap;
+  bootcamp: Pick<Bootcamp, "editMap" | "reload">;
+  onQuestion: (position: string) => void;
+  /** The item selected when it opens. */
+  initial?: string;
+  /** Room for the details beside the drawing. */
+  wide?: boolean;
+}
 
 /** The business map as a drawing or a list, with the details of the item selected in it. */
-export function MapView({ map, onQuestion, wide, initial }: { map: BootcampMap; /** The item selected when it opens. */ initial?: string; onQuestion: (position: string) => void; /** Room for the details beside the drawing. */ wide?: boolean }) {
+export function MapView({ map, bootcamp, onQuestion, wide, initial }: MapProps) {
   const { t } = useT();
   const [view, setView] = useState<"map" | "list">("map");
   const [selected, setSelected] = useState(initial);
+  const [problem, setProblem] = useState<Exclude<SaveResult, "saved">>();
+  /** Where an edit took the person: to another item, or to the map itself when the item is gone. */
+  const [arrived, setArrived] = useState<{ id: string | undefined }>();
+  const heading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    if (arrived === undefined) return;
+    // In the drawing the details take the focus themselves.
+    if (arrived.id === undefined) heading.current?.focus();
+    else document.getElementById(`list-${arrived.id}`)?.focus();
+  }, [arrived]);
   const item = map.items.find((i) => i.id === selected);
-  const details = (of: MapItem) => <ItemDetails item={of} map={map} onSelect={setSelected} onQuestion={onQuestion} />;
+  const edit = async (change: MapEdit) => {
+    const result = await bootcamp.editMap(change);
+    setProblem(result === "saved" ? undefined : result);
+    return result === "saved";
+  };
+  const arrive = (id: string | undefined) => {
+    setSelected(id);
+    setArrived({ id });
+  };
+  const details = (of: MapItem) => <ItemDetails key={of.id} item={of} map={map} onSelect={arrive} onQuestion={onQuestion} onEdit={edit} />;
   return (
     <section aria-label={t("bootcamp.map")} className="rounded-[16px] border border-line bg-surface p-4">
       <div className="mb-3 flex flex-wrap items-center gap-3">
-        <h2 className="text-[16px] font-bold">{t("bootcamp.map")}</h2>
+        <h2 ref={heading} tabIndex={-1} className="text-[16px] font-bold outline-none">
+          {t("bootcamp.map")}
+        </h2>
         <p role="status" className="text-[13px] text-muted">
           {t("bootcamp.mapCount", { items: map.items.length, links: map.links.length })}
         </p>
@@ -30,6 +63,24 @@ export function MapView({ map, onQuestion, wide, initial }: { map: BootcampMap; 
           ))}
         </div>
       </div>
+      {problem !== undefined && (
+        <div role="alert" className="mb-3 flex flex-wrap items-center gap-3 rounded-[12px] border border-alert-line bg-alert-bg p-3 text-[14px]">
+          {t(problem === "conflict" ? "bootcamp.edit.conflict" : "bootcamp.edit.failed")}
+          {problem === "conflict" && (
+            <button
+              type="button"
+              onClick={() => {
+                setProblem(undefined);
+                bootcamp.reload();
+              }}
+              className={buttonClass}
+            >
+              {t("bootcamp.edit.load")}
+            </button>
+          )}
+        </div>
+      )}
+      <AddItem onEdit={edit} onAdded={arrive} />
       {map.items.length === 0 && <p className="py-8 text-center text-muted">{t("bootcamp.mapEmpty")}</p>}
       {map.items.length > 0 && view === "list" && <MapList map={map} selected={selected} onSelect={setSelected} details={details} />}
       {map.items.length > 0 && view === "map" && (
