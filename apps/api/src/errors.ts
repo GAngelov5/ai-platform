@@ -9,7 +9,7 @@ import type { PlatformRequest } from "./auth/http.js";
 import { BootcampError } from "./bootcamp.service.js";
 import type { Logger } from "./logger.js";
 
-const BOOTCAMP_STATUS = { conflict: 409, empty_answer: 400 } as const satisfies Record<BootcampError["code"], number>;
+const BOOTCAMP_STATUS = { conflict: 409, empty_answer: 400, not_finished: 409, no_plan: 409 } as const satisfies Record<BootcampError["code"], number>;
 
 @Catch()
 export class PlatformErrorFilter implements ExceptionFilter {

@@ -1,5 +1,5 @@
 import { Body, Controller, Delete, Get, HttpCode, Inject, Param, Patch, Post, Put } from "@nestjs/common";
-import { CreateBootcampRequestSchema, SaveAnswerRequestSchema, UpdateBootcampRequestSchema, type BootcampDetail, type BootcampView } from "@platform/contracts";
+import { AdjustPlanRequestSchema, CreateBootcampRequestSchema, SaveAnswerRequestSchema, UpdateBootcampRequestSchema, type BootcampDetail, type BootcampView } from "@platform/contracts";
 import { NotFoundOrForbiddenError, type TrustedContext } from "@platform/security";
 import { Ctx } from "../auth/decorators.js";
 import type { BootcampService } from "../bootcamp.service.js";
@@ -41,6 +41,19 @@ export class BootcampController {
   @Put(":id/answers/:questionId")
   saveAnswer(@Ctx() ctx: TrustedContext, @Param("id") id: string, @Param("questionId") questionId: string, @Body() body: unknown): Promise<BootcampDetail> {
     return this.service.saveAnswer(ctx, id, questionId, SaveAnswerRequestSchema.parse(body));
+  }
+
+  /** Writes the plan (again); it is ready later. */
+  @Post(":id/plan")
+  @HttpCode(202)
+  writePlan(@Ctx() ctx: TrustedContext, @Param("id") id: string): Promise<BootcampDetail> {
+    return this.service.writePlan(ctx, id);
+  }
+
+  /** Saves the person's estimates. */
+  @Patch(":id/plan")
+  adjustPlan(@Ctx() ctx: TrustedContext, @Param("id") id: string, @Body() body: unknown): Promise<BootcampDetail> {
+    return this.service.adjustPlan(ctx, id, AdjustPlanRequestSchema.parse(body));
   }
 
   @Delete(":id")

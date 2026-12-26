@@ -85,7 +85,7 @@ Details, acceptance criteria and checks are in `todo.md`, next to this file.
 ### Phase 3: Plan
 - [x] Task 9: Impact and RICE rules
 - [x] Task 10: Plan writer: prompt, parsing and checks
-- [ ] Task 11: Start, store, retry and adjust the plan
+- [x] Task 11: Start, store, retry and adjust the plan
 - [ ] Task 12: Plan page
 
 **Checkpoint C:** the plan starts by itself after question 27. **Human review of one EN and one БГ plan from a real model before Phase 4.**

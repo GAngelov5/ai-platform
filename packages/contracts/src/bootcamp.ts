@@ -2,6 +2,7 @@ import { z } from "zod";
 import { BootcampAnswersSchema } from "./bootcamp-answers.js";
 import { BOOTCAMP_LANGUAGES, BootcampJobStatusSchema, BootcampPositionSchema, BootcampRevisionSchema, typedName } from "./bootcamp-base.js";
 import { BootcampMapSchema } from "./bootcamp-map.js";
+import { PlanViewSchema } from "./bootcamp-plan.js";
 
 /** What the Bootcamp API takes and returns. */
 
@@ -37,5 +38,6 @@ export const BootcampDetailSchema = z.strictObject({
   answers: BootcampAnswersSchema,
   /** Calculated from the answers and the person's edits. */
   map: BootcampMapSchema,
+  plan: PlanViewSchema,
 });
 export type BootcampDetail = z.infer<typeof BootcampDetailSchema>;

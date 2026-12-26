@@ -159,14 +159,14 @@ Plan: `tasks/i-want-to-develop-a-bootcamp-module-in-t-163212/plan.md`. Spec: `sp
 **Files:** `apps/api/src/bootcamp-plan.ts` (new, separate from `bootcamp-analysis.ts` to keep both readable), `scripts/bootcamp-quality.mjs` (new), `packages/contracts/src/bootcamp.ts`
 **Scope:** M
 
-- [ ] ### Task 11: Start, store, retry and adjust the plan
+- [x] ### Task 11: Start, store, retry and adjust the plan
 **Description:** The background job, the automatic start after question 27, `POST /:id/plan` and `PATCH /:id/plan`.
 **Acceptance criteria:**
-- [ ] Finishing or skipping question 27 starts the plan on the server with no further request. Two requests at once start only one plan (AC7).
-- [ ] A model that is down, slow, fake or returns something unusable gives a plain-language error and allows a retry. An interrupted job is detected. Answers are never lost (AC12).
-- [ ] Adjustments are saved without a model call. Changed answers or map edits mark the plan outdated. Writing again replaces the adjustments (AC10–11).
+- [x] Finishing or skipping question 27 starts the plan on the server with no further request. Two requests at once start only one plan (AC7).
+- [x] A model that is down, slow, fake or returns something unusable gives a plain-language error and allows a retry. An interrupted job is detected. Answers are never lost (AC12).
+- [x] Adjustments are saved without a model call. Changed answers or map edits mark the plan outdated. Writing again replaces the adjustments (AC10–11).
 **Verification:**
-- [ ] API tests with a scripted model for each case, including deleting the bootcamp while its plan is being written.
+- [x] API tests with a scripted model for each case, including deleting the bootcamp while its plan is being written.
 **Dependencies:** 10
 **Files:** `apps/api/src/bootcamp.service.ts`, `bootcamp.controller.ts`, `packages/database/src/repositories.ts`, `apps/api/src/deps.ts`
 **Scope:** M

@@ -82,6 +82,12 @@ export interface Booted {
   as: (principalId: string) => Promise<Client>;
 }
 
+/** Waits until the background jobs are done. */
+export async function finished(api: Booted): Promise<void> {
+  const running = api.deps.bootcamp?.running ?? new Set();
+  while (running.size > 0) await Promise.all(running);
+}
+
 export async function boot(db: Database, opts: { env?: Record<string, string>; model?: ModelGateway } = {}): Promise<Booted> {
   const config = loadPlatformConfig({ APP_ENV: "test", DEV_AUTH_ENABLED: "true", ...opts.env });
   const lines: string[] = [];

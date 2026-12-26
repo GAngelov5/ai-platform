@@ -236,6 +236,6 @@ export async function buildDeps(input: {
         settleMs: input.meetingSettleMs,
       })
     : undefined;
-  const bootcamp = config.bootcampEnabled ? new BootcampService({ repos }) : undefined;
+  const bootcamp = config.bootcampEnabled ? new BootcampService({ repos, model, logger: input.logger, modelTimeoutMs: config.model.provider === "fake" ? undefined : config.model.timeoutMs }) : undefined;
   return { config, repos, knowledge, agents, entitlements, runtime, model, logger, pingDatabase: input.pingDatabase, actions, capabilities, connectors, workflows, admin: createAdminQueries(db), connections, oidc, meetings, bootcamp };
 }

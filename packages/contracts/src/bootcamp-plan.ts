@@ -95,6 +95,7 @@ export const PlanViewSchema = z.strictObject({
   /** The newest finished plan; also there while it is being written again, and after that failed. */
   content: PlanContentSchema.nullable(),
   adjustments: PlanAdjustmentsSchema,
+  writtenAt: z.string().nullable(),
   /** An answer or the map changed after it was written. */
   outdated: z.boolean(),
 });
