@@ -56,16 +56,18 @@ export function useGo(bootcamp: Bootcamp) {
 }
 
 /** The interview: one question at a time, with the map growing beside it. It opens where the person left it. */
-export function Interview({ bootcamp, detail, go, onLeave, visible }: { bootcamp: Bootcamp; detail: BootcampDetail; /** False while another tab is open. */ visible: boolean } & ReturnType<typeof useGo>) {
+export function Interview({ bootcamp, detail, go, onLeave, visible, onDone }: { bootcamp: Bootcamp; detail: BootcampDetail; /** False while another tab is open. */ visible: boolean; /** The last question was just left. */ onDone: () => void } & ReturnType<typeof useGo>) {
   const { t } = useT();
   const { position } = detail.bootcamp;
   const [mapOpen, setMapOpen] = useState(false);
   const id: QuestionId | undefined = position === "prep" ? "q1" : isQuestionId(position) ? position : undefined;
   // The focus follows the interview to the next question, but isn't taken when the page first opens.
   const shown = useRef(position);
+  const finished = useEffectEvent(onDone);
   useEffect(() => {
     if (shown.current === position) return;
     shown.current = position;
+    if (position === "done") finished();
     document.getElementById(`question-${position}`)?.focus();
   }, [position]);
   return (

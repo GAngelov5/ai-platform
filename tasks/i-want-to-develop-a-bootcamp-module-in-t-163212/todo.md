@@ -171,14 +171,14 @@ Plan: `tasks/i-want-to-develop-a-bootcamp-module-in-t-163212/plan.md`. Spec: `sp
 **Files:** `apps/api/src/bootcamp.service.ts`, `bootcamp.controller.ts`, `packages/database/src/repositories.ts`, `apps/api/src/deps.ts`
 **Scope:** M
 
-- [ ] ### Task 12: Plan page
+- [x] ### Task 12: Plan page
 **Description:** Progress, the plan itself, editable estimates, and the outdated and error states.
 **Acceptance criteria:**
-- [ ] After question 27 the page shows progress and then opens the plan, with every part of AC8 in order. Insights link to their answers or map items.
-- [ ] Every number shows how it was calculated, and assumptions are labelled. Missing figures show "Not enough data" with a link to the question (AC9).
-- [ ] Changing hours, reduction, confidence, effort or cost per hour updates the impact and order at once and saves. **Write again** warns that edits will be replaced.
+- [x] After question 27 the page shows progress and then opens the plan, with every part of AC8 in order. Insights link to their answers or map items.
+- [x] Every number shows how it was calculated, and assumptions are labelled. Missing figures show "Not enough data" with a link to the question (AC9).
+- [x] Changing hours, reduction, confidence, effort or cost per hour updates the impact and order at once and saves. **Write again** warns that edits will be replaced.
 **Verification:**
-- [ ] Playwright, with Bootcamp answers added to the scripted model in `e2e-server.ts`: the plan opens by itself, a changed estimate reorders the list, and reload keeps it. Also the outdated, failed and retry states.
+- [x] Playwright, with Bootcamp answers added to the scripted model in `e2e-server.ts`: the plan opens by itself, a changed estimate reorders the list, and reload keeps it. Also the outdated, failed and retry states.
 **Dependencies:** 7, 11
 **Files:** `apps/web/app/bootcamp/PlanView.tsx`, `ImprovementCard.tsx`, `PlanStatus.tsx` (new), `[id]/page.tsx`, `apps/api/test/e2e-server.ts`
 **Scope:** M

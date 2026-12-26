@@ -1,10 +1,15 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { AnswerState, AnyAnswerValue, BootcampDetail, QuestionId, SaveAnswerRequest, UpdateBootcampRequest } from "@platform/contracts";
+import type { AdjustPlanRequest, AnswerState, AnyAnswerValue, BootcampDetail, PlanAdjustments, QuestionId, SaveAnswerRequest, UpdateBootcampRequest } from "@platform/contracts";
 import { api, ApiRequestError } from "../../lib/api";
 
 const RETRY_MS = 5000;
+/** How often to look while the model is working. */
+const POLL_MS = 2000;
+
+/** The model is working on something the page waits for. */
+const isWorking = (d: BootcampDetail) => d.plan.status === "pending";
 
 /** How a save ended: "conflict" when another tab saved first. */
 export type SaveResult = "saved" | "conflict" | "failed";
@@ -22,6 +27,10 @@ export function useBootcamp(id: string | undefined) {
   const [state, setState] = useState<State>();
   const [loadKey, setLoadKey] = useState(0);
   const revision = useRef(1);
+  /** Changes are sent one after another, each based on what the one before it left. */
+  const queue = useRef(Promise.resolve());
+  /** Counts the changes sent, so that an answer asked for before one can't undo it on screen. */
+  const sent = useRef(0);
 
   const accept = useCallback((detail: BootcampDetail) => {
     revision.current = detail.bootcamp.revision;
@@ -55,15 +64,43 @@ export function useBootcamp(id: string | undefined) {
     };
   }, [id, loadKey, accept]);
 
+  const working = state?.detail !== undefined && isWorking(state.detail);
+  useEffect(() => {
+    if (id === undefined || !working) return;
+    let cancelled = false;
+    const look = async () => {
+      const before = sent.current;
+      try {
+        const detail = await api<BootcampDetail>(`/api/bootcamps/${id}`);
+        if (!cancelled && sent.current === before) accept(detail);
+      } catch {
+        // The next look tries again.
+      }
+    };
+    const timer = setInterval(() => void look(), POLL_MS);
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
+  }, [id, working, accept]);
+
   /** Sends a change and shows what the server made of it. */
   const send = useCallback(
-    async (method: string, path: string, body: SaveAnswerRequest | UpdateBootcampRequest): Promise<SaveResult> => {
-      try {
-        accept(await api<BootcampDetail>(`/api/bootcamps/${id}${path}`, { method, body }));
-        return "saved";
-      } catch (error) {
-        return error instanceof ApiRequestError && error.body?.error === "bootcamp_conflict" ? "conflict" : "failed";
-      }
+    (method: string, path: string, body: () => SaveAnswerRequest | UpdateBootcampRequest | AdjustPlanRequest | undefined): Promise<SaveResult> => {
+      const work = async (): Promise<SaveResult> => {
+        sent.current += 1;
+        try {
+          accept(await api<BootcampDetail>(`/api/bootcamps/${id}${path}`, { method, body: body() }));
+          return "saved";
+        } catch (error) {
+          return error instanceof ApiRequestError && error.body?.error === "bootcamp_conflict" ? "conflict" : "failed";
+        } finally {
+          sent.current += 1;
+        }
+      };
+      const result = queue.current.then(work);
+      queue.current = result.then(() => undefined);
+      return result;
     },
     [id, accept],
   );
@@ -71,9 +108,12 @@ export function useBootcamp(id: string | undefined) {
   const actions = useMemo(
     () => ({
       saveAnswer: (question: QuestionId, answer: { state: AnswerState; value?: AnyAnswerValue }, position: string) =>
-        send("PUT", `/answers/${question}`, { revision: revision.current, ...answer, position }),
+        send("PUT", `/answers/${question}`, () => ({ revision: revision.current, ...answer, position })),
       /** Goes to a question; it is remembered, so the bootcamp opens there next time. */
-      move: (position: string) => send("PATCH", "", { position }),
+      move: (position: string) => send("PATCH", "", () => ({ position })),
+      /** Writes the plan, or writes it again. */
+      writePlan: () => send("POST", "/plan", () => undefined),
+      adjustPlan: (adjustments: PlanAdjustments) => send("PATCH", "/plan", () => ({ revision: revision.current, adjustments })),
       /** Loads the bootcamp again, as someone else (another tab) left it. */
       reload: () => setLoadKey((k) => k + 1),
     }),

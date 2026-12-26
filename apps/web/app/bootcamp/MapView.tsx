@@ -9,10 +9,10 @@ import { MapList } from "./MapList";
 import { layoutMap, type PlacedItem } from "./mapLayout";
 
 /** The business map as a drawing or a list, with the details of the item selected in it. */
-export function MapView({ map, onQuestion, wide }: { map: BootcampMap; onQuestion: (position: string) => void; /** Room for the details beside the drawing. */ wide?: boolean }) {
+export function MapView({ map, onQuestion, wide, initial }: { map: BootcampMap; /** The item selected when it opens. */ initial?: string; onQuestion: (position: string) => void; /** Room for the details beside the drawing. */ wide?: boolean }) {
   const { t } = useT();
   const [view, setView] = useState<"map" | "list">("map");
-  const [selected, setSelected] = useState<string>();
+  const [selected, setSelected] = useState(initial);
   const item = map.items.find((i) => i.id === selected);
   const details = (of: MapItem) => <ItemDetails item={of} map={map} onSelect={setSelected} onQuestion={onQuestion} />;
   return (

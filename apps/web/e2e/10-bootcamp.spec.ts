@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
-import type { AnyAnswerValue, BootcampDetail, QuestionId } from "@platform/contracts";
+import type { BootcampDetail } from "@platform/contracts";
 import { BAKERY_VALUES } from "../../api/test/bootcamp-fixtures";
+import { detailOf, openAt } from "./bootcamp";
 import { api, look, signIn, unique } from "./helpers";
 
 /** Shows the UI as if the server had these settings. */
@@ -87,7 +88,6 @@ async function open(page: Page, name = unique("Orchard Bakery"), language = "en"
 
 const question = (page: Page, text: string) => page.getByRole("heading", { level: 2, name: text });
 const next = (page: Page) => page.getByRole("button", { name: "Continue" }).click();
-const detailOf = (page: Page, id: string) => api<BootcampDetail>(page, "GET", `/api/bootcamps/${id}`);
 
 test.describe("the interview (AC3)", () => {
   test("answers, skips, goes back and opens again at the same question", async ({ page }) => {
@@ -183,18 +183,6 @@ test.describe("the interview (AC3)", () => {
     await expect(question(page, "How do customers find you and buy from you?")).toBeFocused();
   });
 });
-
-/** Saves answers through the API and opens a question. */
-async function openAt(page: Page, position: string, answers: Partial<Record<QuestionId, AnyAnswerValue>>, opts: { name?: string; language?: string } = {}) {
-  const { bootcamp } = await api<BootcampDetail>(page, "POST", "/api/bootcamps", { name: opts.name ?? unique("Orchard Bakery"), language: opts.language ?? "en" });
-  let { revision } = bootcamp;
-  for (const [id, value] of Object.entries(answers)) {
-    ({ bootcamp: { revision } } = await api<BootcampDetail>(page, "PUT", `/api/bootcamps/${bootcamp.id}/answers/${id}`, { revision, state: "answered", value }));
-  }
-  await api(page, "PATCH", `/api/bootcamps/${bootcamp.id}`, { position });
-  await page.goto(`/bootcamp/${bootcamp.id}?tab=interview`);
-  return bootcamp.id;
-}
 
 /** The question on screen, without the map beside it. */
 const form = (page: Page) => page.locator("form");

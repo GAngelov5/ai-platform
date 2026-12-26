@@ -9,6 +9,7 @@ import { Header } from "../../Header";
 import { buttonClass } from "../../meetings/ui";
 import { Interview, useGo } from "../Interview";
 import { MapView } from "../MapView";
+import { PlanView } from "../PlanView";
 import { useBootcamp } from "../useBootcamp";
 
 const TABS = ["preparation", "interview", "map", "plan"] as const;
@@ -19,10 +20,12 @@ export default function BootcampPage() {
   const { id } = useParams<{ id: string }>();
   const { me, config, refresh } = useSession();
   const { t } = useT();
-  const wanted = useSearchParams().get("tab");
-  const tab: Tab = TABS.find((x) => x === wanted) ?? "interview";
+  const search = useSearchParams();
+  const wanted = search.get("tab");
   const bootcamp = useBootcamp(me ? id : undefined);
   const { detail, missing, unreachable } = bootcamp;
+  // Without a tab in the address: the plan once the interview is over, otherwise the interview.
+  const tab: Tab = TABS.find((x) => x === wanted) ?? (detail?.bootcamp.position === "done" ? "plan" : "interview");
   const moves = useGo(bootcamp);
   const router = useRouter();
   const openQuestion = (position: string) => {
@@ -51,10 +54,11 @@ export default function BootcampPage() {
             <Tabs id={id} current={tab} />
             {/* Kept while another tab is open, so a half-typed answer isn't lost. */}
             <div hidden={tab !== "interview"}>
-              <Interview bootcamp={bootcamp} detail={detail} visible={tab === "interview"} {...moves} />
+              <Interview bootcamp={bootcamp} detail={detail} visible={tab === "interview"} onDone={() => router.push(`/bootcamp/${id}?tab=plan`)} {...moves} />
             </div>
-            {tab === "map" && <MapView wide map={detail.map} onQuestion={openQuestion} />}
-            {(tab === "preparation" || tab === "plan") && <p className="text-muted">{t("bootcamp.soon")}</p>}
+            {tab === "map" && <MapView wide initial={search.get("item") ?? undefined} map={detail.map} onQuestion={openQuestion} />}
+            {tab === "plan" && <PlanView bootcamp={bootcamp} detail={detail} onQuestion={openQuestion} onItem={(item) => router.push(`/bootcamp/${id}?tab=map&item=${encodeURIComponent(item)}`)} />}
+            {tab === "preparation" && <p className="text-muted">{t("bootcamp.soon")}</p>}
           </>
         )}
       </main>
