@@ -6,6 +6,7 @@ import {
   BootcampPositionSchema,
   cleanText,
   EMPTY_ADJUSTMENTS,
+  exportBootcampMap,
   isEmptyAnswer,
   isQuestionId,
   MAX_NOTES,
@@ -15,6 +16,7 @@ import {
   type AnyAnswerValue,
   type BootcampAnswers,
   type BootcampDetail,
+  type BootcampMapExport,
   type BootcampNotes,
   type BootcampStage,
   type BootcampView,
@@ -29,7 +31,8 @@ import { analyseStage, type Analysis } from "./bootcamp-analysis.js";
 import { draftFromNotes, type Draft } from "./bootcamp-drafts.js";
 import { fits, MAX_MAP_EDITS, MAX_MAP_ITEMS, MAX_MAP_LINKS, withEdit } from "./bootcamp-map-edits.js";
 import { BootcampModelError } from "./bootcamp-model.js";
-import { writePlan } from "./bootcamp-plan.js";
+import { problemsOf, writePlan } from "./bootcamp-plan.js";
+import { bootcampReport } from "./bootcamp-report.js";
 import { answersOf, basisOf, draftsOf, editsOf, followUpsOf, jobNow, mapOf, planOf, preparationOf, reviewed, reviewOf, reviewsOf, stageBasis, withAnalysis, withReview, type StoredPlan, type StoredReview } from "./bootcamp-state.js";
 import type { Logger } from "./logger.js";
 
@@ -360,6 +363,20 @@ export class BootcampService {
       });
       return failure?.code;
     });
+  }
+
+  // ---- Downloads -----------------------------------------------------------------------------
+
+  /** The map, the problems and the plan as Markdown, in the bootcamp's language. */
+  async report(ctx: TrustedContext, id: string): Promise<{ name: string; text: string }> {
+    const detail = await this.detail(ctx, id);
+    return { name: detail.bootcamp.name, text: bootcampReport({ ...detail, problems: problemsOf(detail) }, new Date()) };
+  }
+
+  /** The map in the format of the ontology module. */
+  async exportMap(ctx: TrustedContext, id: string): Promise<BootcampMapExport> {
+    const { bootcamp, map } = await this.detail(ctx, id);
+    return exportBootcampMap(bootcamp, map, new Date());
   }
 
   // ---- Background jobs -----------------------------------------------------------------------

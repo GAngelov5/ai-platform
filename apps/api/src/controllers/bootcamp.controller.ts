@@ -1,8 +1,8 @@
-import { Body, Controller, Delete, Get, HttpCode, Inject, Param, Patch, Post, Put, Req } from "@nestjs/common";
+import { Body, Controller, Delete, Get, HttpCode, Inject, Param, Patch, Post, Put, Req, Res } from "@nestjs/common";
 import { AdjustPlanRequestSchema, CreateBootcampRequestSchema, EditMapRequestSchema, MAX_NOTES, SaveAnswerRequestSchema, UpdateBootcampRequestSchema, type BootcampDetail, type BootcampNotes, type BootcampView } from "@platform/contracts";
 import { NotFoundOrForbiddenError, type TrustedContext } from "@platform/security";
 import { Ctx } from "../auth/decorators.js";
-import type { Request } from "express";
+import type { Request, Response } from "express";
 import { notesTooLong, type BootcampService } from "../bootcamp.service.js";
 import type { PlatformDeps } from "../deps.js";
 import { readBody } from "../read-body.js";
@@ -10,6 +10,14 @@ import { DEPS } from "../tokens.js";
 
 /** Room for the longest notes in any alphabet, and for spaces around them. */
 const MAX_NOTES_BYTES = 5 * MAX_NOTES;
+
+/** A download named after the business; `plain` is for browsers that only know ASCII names. */
+function sendFile(res: Response, file: { name: string; ending: string; type: string; text: string }): void {
+  const name = encodeURIComponent(`${file.name.replaceAll(/[/\\:*?"<>|\s]+/g, " ").trim()} - ${file.ending}`).replaceAll(/['()*]/g, (c) => `%${c.codePointAt(0)?.toString(16).toUpperCase() ?? ""}`);
+  res.setHeader("content-type", `${file.type}; charset=utf-8`);
+  res.setHeader("content-disposition", `attachment; filename="bootcamp-${file.ending}"; filename*=UTF-8''${name}`);
+  res.send(file.text);
+}
 
 /** Bootcamp: interview, business map and plan. Every route answers 404 when it is turned off. */
 @Controller("bootcamps")
@@ -91,6 +99,19 @@ export class BootcampController {
   @Patch(":id/plan")
   adjustPlan(@Ctx() ctx: TrustedContext, @Param("id") id: string, @Body() body: unknown): Promise<BootcampDetail> {
     return this.service.adjustPlan(ctx, id, AdjustPlanRequestSchema.parse(body));
+  }
+
+  @Get(":id/report.md")
+  async report(@Ctx() ctx: TrustedContext, @Param("id") id: string, @Res() res: Response): Promise<void> {
+    const { name, text } = await this.service.report(ctx, id);
+    sendFile(res, { name, ending: "report.md", type: "text/markdown", text });
+  }
+
+  /** The map as "bootcamp-map@1". */
+  @Get(":id/map.json")
+  async exportMap(@Ctx() ctx: TrustedContext, @Param("id") id: string, @Res() res: Response): Promise<void> {
+    const map = await this.service.exportMap(ctx, id);
+    sendFile(res, { name: map.name, ending: "map.json", type: "application/json", text: `${JSON.stringify(map, null, 2)}\n` });
   }
 
   @Delete(":id")

@@ -8,6 +8,8 @@ export * from "./bootcamp-plan.js";
 export * from "./bootcamp-impact.js";
 export * from "./bootcamp-analysis.js";
 export * from "./bootcamp-preparation.js";
+export * from "./bootcamp-format.js";
+export * from "./bootcamp-export.js";
 export * from "./bootcamp.js";
 
 /**

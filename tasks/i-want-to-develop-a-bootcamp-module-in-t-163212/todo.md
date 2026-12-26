@@ -277,14 +277,14 @@ Plan: `tasks/i-want-to-develop-a-bootcamp-module-in-t-163212/plan.md`. Spec: `sp
 **Files:** `apps/web/app/bootcamp/Preparation.tsx`, `DraftNote.tsx` (new), `Interview.tsx`, `apps/web/lib/api.ts` (sending plain text)
 **Scope:** M
 
-- [ ] ### Task 19: Markdown report and `bootcamp-map@1` export
+- [x] ### Task 19: Markdown report and `bootcamp-map@1` export
 **Description:** `GET /:id/report.md`, `GET /:id/map.json` and their download buttons.
 **Acceptance criteria:**
-- [ ] The report contains the map, problems and plan in the bootcamp's language, with the same numbers and order as the page. Text typed by users can't break its formatting.
-- [ ] The JSON validates against `bootcamp-map@1`. It contains every entity, field, stage and link on the map, with source questions and whether a person confirmed each item (AC14).
-- [ ] Without a plan, the map can still be exported, and the report says that the plan isn't written yet.
+- [x] The report contains the map, problems and plan in the bootcamp's language, with the same numbers and order as the page. Text typed by users can't break its formatting.
+- [x] The JSON validates against `bootcamp-map@1`. It contains every entity, field, stage and link on the map, with source questions and whether a person confirmed each item (AC14).
+- [x] Without a plan, the map can still be exported, and the report says that the plan isn't written yet.
 **Verification:**
-- [ ] Unit tests on both fixture companies. One API test for each download, checking file name and type.
+- [x] Unit tests on both fixture companies. One API test for each download, checking file name and type.
 **Dependencies:** 12, 13
 **Files:** `apps/api/src/bootcamp-report.ts` (new), `bootcamp-map.ts`, `bootcamp.controller.ts`, `packages/contracts/src/bootcamp.ts`, `apps/web/app/bootcamp/[id]/page.tsx`
 **Scope:** M

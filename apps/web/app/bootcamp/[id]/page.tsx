@@ -53,7 +53,14 @@ export default function BootcampPage() {
                 {t("bootcamp.title")}
               </Link>
             </nav>
-            <h1 className="text-[24px] font-bold tracking-tight">{detail.bootcamp.name}</h1>
+            <div className="flex flex-wrap items-center gap-2">
+              <h1 className="mr-auto min-w-0 text-[24px] font-bold tracking-tight break-words">{detail.bootcamp.name}</h1>
+              {(["report.md", "map.json"] as const).map((file) => (
+                <a key={file} href={`/api/bootcamps/${id}/${file}`} download className={`${buttonClass} inline-flex items-center !text-ink no-underline`}>
+                  {t(`bootcamp.download.${file}`)}
+                </a>
+              ))}
+            </div>
             <Tabs id={id} current={tab} />
             {/* Both are kept while another tab is open, so nothing half-typed is lost. */}
             <div hidden={tab !== "preparation"}>

@@ -1007,6 +1007,8 @@ const en = {
   "bootcamp.draft.arrived": "This draft arrived while the question was open.",
   "bootcamp.draft.use": "Use the draft",
   "bootcamp.draft.clear": "Clear the draft",
+  "bootcamp.download.report.md": "Download report",
+  "bootcamp.download.map.json": "Export map",
   // end of bootcamp
 } as const;
 
@@ -1998,6 +2000,8 @@ const bg: Record<MessageKey, string> = {
   "bootcamp.draft.arrived": "Тази чернова пристигна, докато въпросът беше отворен.",
   "bootcamp.draft.use": "Използвай черновата",
   "bootcamp.draft.clear": "Изчисти черновата",
+  "bootcamp.download.report.md": "Изтегли отчета",
+  "bootcamp.download.map.json": "Експортирай картата",
   // end of bootcamp
 };
 
