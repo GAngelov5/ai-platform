@@ -65,14 +65,14 @@ Plan: `tasks/i-want-to-develop-a-bootcamp-module-in-t-163212/plan.md`. Spec: `sp
 **Files:** `packages/contracts/src/bootcamp-questions.ts` (new), `bootcamp.ts`, `apps/api/src/bootcamp.service.ts`, `bootcamp.controller.ts`
 **Scope:** M
 
-- [ ] ### Task 4: Interview screen
+- [x] ### Task 4: Interview screen
 **Description:** One question at a time with the stage bar, progress, "Why we ask", Back, Skip and Continue. Includes the text, choice and measure inputs: questions 1–5, 9 and 25–27. Other questions show only Skip until Tasks 6 and 7.
 **Acceptance criteria:**
-- [ ] Continue saves and moves on. Reloading, or opening the bootcamp later, returns to the same question with all answers intact (AC3).
-- [ ] If saving fails, the typed answer stays on screen with **Try again**. If another tab saved first, the page explains this and offers to load the newer version.
-- [ ] Works with the keyboard alone. Focus moves to the new question and the progress is announced.
+- [x] Continue saves and moves on. Reloading, or opening the bootcamp later, returns to the same question with all answers intact (AC3).
+- [x] If saving fails, the typed answer stays on screen with **Try again**. If another tab saved first, the page explains this and offers to load the newer version.
+- [x] Works with the keyboard alone. Focus moves to the new question and the progress is announced.
 **Verification:**
-- [ ] Playwright: answer, skip, go back, reload mid-interview, and a two-tab conflict.
+- [x] Playwright: answer, skip, go back, reload mid-interview, and a two-tab conflict.
 **Dependencies:** 2, 3
 **Files:** `apps/web/app/bootcamp/useBootcamp.ts`, `Interview.tsx`, `StageBar.tsx`, `inputs/BasicInputs.tsx` (new), `[id]/page.tsx`
 **Scope:** M

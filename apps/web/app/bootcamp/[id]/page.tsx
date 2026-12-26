@@ -1,14 +1,14 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import Link from "next/link";
 import { useParams, useSearchParams } from "next/navigation";
-import type { BootcampDetail } from "@platform/contracts";
 import { useT } from "@platform/ui";
-import { api, ApiRequestError } from "../../../lib/api";
 import { useSession } from "../../../lib/useSession";
 import { Header } from "../../Header";
 import { buttonClass } from "../../meetings/ui";
+import { Interview } from "../Interview";
+import { useBootcamp } from "../useBootcamp";
 
 const TABS = ["preparation", "interview", "map", "plan"] as const;
 type Tab = (typeof TABS)[number];
@@ -20,25 +20,19 @@ export default function BootcampPage() {
   const { t } = useT();
   const wanted = useSearchParams().get("tab");
   const tab: Tab = TABS.find((x) => x === wanted) ?? "interview";
-  const [detail, setDetail] = useState<BootcampDetail>();
-  const [missing, setMissing] = useState(false);
+  const bootcamp = useBootcamp(me ? id : undefined);
+  const { detail, missing, unreachable } = bootcamp;
 
   useEffect(() => {
     if (me === null) window.location.href = "/";
   }, [me]);
-  useEffect(() => {
-    if (!me) return;
-    void api<BootcampDetail>(`/api/bootcamps/${id}`).then(setDetail, (error: unknown) => {
-      if (error instanceof ApiRequestError && error.status === 404) setMissing(true);
-    });
-  }, [me, id]);
 
   return (
     <>
       <Header me={me} config={config} onLogout={() => void refresh()} active="bootcamp" />
       <main className="mx-auto max-w-[1400px] px-6 py-6">
         {missing && <Missing />}
-        {!missing && detail === undefined && <p className="text-muted">{t("common.loading")}</p>}
+        {!missing && detail === undefined && <p className="text-muted">{t(unreachable ? "bootcamp.unavailable" : "common.loading")}</p>}
         {!missing && detail !== undefined && (
           <>
             <nav aria-label={t("bootcamp.back")} className="mb-1 text-[13px]">
@@ -48,7 +42,11 @@ export default function BootcampPage() {
             </nav>
             <h1 className="text-[24px] font-bold tracking-tight">{detail.bootcamp.name}</h1>
             <Tabs id={id} current={tab} />
-            <p className="text-muted">{t("bootcamp.soon")}</p>
+            {/* Kept while another tab is open, so a half-typed answer isn't lost. */}
+            <div hidden={tab !== "interview"}>
+              <Interview bootcamp={bootcamp} detail={detail} />
+            </div>
+            {tab !== "interview" && <p className="text-muted">{t("bootcamp.soon")}</p>}
           </>
         )}
       </main>
