@@ -83,7 +83,7 @@ Details, acceptance criteria and checks are in `todo.md`, next to this file.
 **Checkpoint B:** all 27 questions can be answered in EN and БГ, and the map grows as they are. Human review of the interview and the map.
 
 ### Phase 3: Plan
-- [ ] Task 9: Impact and RICE rules
+- [x] Task 9: Impact and RICE rules
 - [ ] Task 10: Plan writer: prompt, parsing and checks
 - [ ] Task 11: Start, store, retry and adjust the plan
 - [ ] Task 12: Plan page

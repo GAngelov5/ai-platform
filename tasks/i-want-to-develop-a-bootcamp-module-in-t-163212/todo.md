@@ -134,14 +134,14 @@ Plan: `tasks/i-want-to-develop-a-bootcamp-module-in-t-163212/plan.md`. Spec: `sp
 
 ## Phase 3: Plan
 
-- [ ] ### Task 9: Impact and RICE rules
+- [x] ### Task 9: Impact and RICE rules
 **Description:** One pure module with all the arithmetic, used by the API and the web app.
 **Acceptance criteria:**
-- [ ] It covers hours per month, saving ranges, optional money, RICE and ranking as in the spec's "Impact rules". This includes the 80% cap, 50% confidence without figures, and unranked items after ranked ones.
-- [ ] Several improvements to one problem never save more than that problem's hours.
-- [ ] Each result includes the parts of its calculation, so the page and report can show how it was made.
+- [x] It covers hours per month, saving ranges, optional money, RICE and ranking as in the spec's "Impact rules". This includes the 80% cap, 50% confidence without figures, and unranked items after ranked ones.
+- [x] Several improvements to one problem never save more than that problem's hours.
+- [x] Each result includes the parts of its calculation, so the page and report can show how it was made.
 **Verification:**
-- [ ] Unit tests for missing figures, zero, both caps, shared problems, ties, and per day, week and month.
+- [x] Unit tests for missing figures, zero, both caps, shared problems, ties, and per day, week and month.
 **Dependencies:** 3
 **Files:** `packages/contracts/src/bootcamp-impact.ts`, `packages/contracts/test/bootcamp-impact.test.ts` (new), `index.ts`
 **Scope:** S

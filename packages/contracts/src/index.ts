@@ -4,6 +4,8 @@ export * from "./bootcamp-base.js";
 export * from "./bootcamp-questions.js";
 export * from "./bootcamp-answers.js";
 export * from "./bootcamp-map.js";
+export * from "./bootcamp-plan.js";
+export * from "./bootcamp-impact.js";
 export * from "./bootcamp.js";
 
 /**
