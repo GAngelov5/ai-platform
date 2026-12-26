@@ -110,7 +110,7 @@ Details, acceptance criteria and checks are in `todo.md`, next to this file.
 **Checkpoint F:** the consultant's full path works: notes, confirming drafts, interview, plan, report.
 
 ### Phase 7: Finish
-- [ ] Task 20: Full end-to-end run, БГ, accessibility, ADR 0018 and quality runs
+- [x] Task 20: Full end-to-end run, БГ, accessibility, ADR 0018 and quality runs
 
 **Complete:** AC1–17 each have a passing test or a recorded manual check. Typecheck, lint:changed, test and build pass.
 

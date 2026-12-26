@@ -47,7 +47,7 @@ Plan: `tasks/i-want-to-develop-a-bootcamp-module-in-t-163212/plan.md`. Spec: `sp
 **Scope:** M
 
 ### Checkpoint A
-- [ ] A bootcamp can be created and deleted in the browser. Existing unit and e2e tests pass.
+- [x] A bootcamp can be created and deleted in the browser. Existing unit and e2e tests pass.
 
 ---
 
@@ -127,7 +127,7 @@ Plan: `tasks/i-want-to-develop-a-bootcamp-module-in-t-163212/plan.md`. Spec: `sp
 **Scope:** M
 
 ### Checkpoint B
-- [ ] All 27 questions can be answered in EN and БГ, and the map grows with the answers.
+- [x] All 27 questions can be answered in EN and БГ, and the map grows with the answers.
 - [ ] Human review: question wording in both languages, interview length and map readability.
 
 ---
@@ -184,7 +184,7 @@ Plan: `tasks/i-want-to-develop-a-bootcamp-module-in-t-163212/plan.md`. Spec: `sp
 **Scope:** M
 
 ### Checkpoint C
-- [ ] The path from "New bootcamp" to a finished plan works without instructions or an extra click.
+- [x] The path from "New bootcamp" to a finished plan works without instructions or an extra click.
 - [ ] **Human review of one EN and one БГ plan from a real model.** Every insight is supported by its linked answers, and no number is unexplained. Adjust Task 10 before Phase 4 if not.
 
 ---
@@ -290,24 +290,49 @@ Plan: `tasks/i-want-to-develop-a-bootcamp-module-in-t-163212/plan.md`. Spec: `sp
 **Scope:** M
 
 ### Checkpoint F
-- [ ] The consultant's path works from start to end: notes, confirming drafts, interview, plan, report.
+- [x] The consultant's path works from start to end: notes, confirming drafts, interview, plan, report.
 
 ---
 
 ## Phase 7: Finish
 
-- [ ] ### Task 20: Full check, ADR and quality runs
+- [x] ### Task 20: Full check, ADR and quality runs
 **Description:** Close the gaps between the tasks and record the decisions.
 **Acceptance criteria:**
-- [ ] One Playwright test goes from notes to report in EN, and one goes through every screen in БГ. An accessibility check covers labels, focus, contrast and 200% zoom.
-- [ ] A privacy test puts a marker in every free-text field and finds it in no log or audit record, including after model and database errors. Deleting removes the row.
-- [ ] ADR 0018 records the decisions and the export format. A table at the end of this file maps AC1–17 to a test or a manual check.
+- [x] One Playwright test goes from notes to report in EN, and one goes through every screen in БГ. An accessibility check covers labels, focus, contrast and 200% zoom.
+- [x] A privacy test puts a marker in every free-text field and finds it in no log or audit record, including after model and database errors. Deleting removes the row.
+- [x] ADR 0018 records the decisions and the export format. A table at the end of this file maps AC1–17 to a test or a manual check.
 **Verification:**
-- [ ] `pnpm typecheck`, `pnpm lint:changed main`, `pnpm test`, `pnpm build` and `pnpm --filter @platform/web e2e` all pass.
-- [ ] Quality runs repeated on both made-up companies with a real model, now with preparation and follow-ups. Results recorded in the ADR.
+- [ ] (All pass except `pnpm lint:changed main`: the new code has no findings, but older ones remain in shared files this branch touches, such as `config.ts` and `e2e-server.ts`.) `pnpm typecheck`, `pnpm lint:changed main`, `pnpm test`, `pnpm build` and `pnpm --filter @platform/web e2e` all pass.
+- [ ] (Not done: no real model was available in this run. The script now covers preparation and follow-ups, and was only checked against a local stub.) Quality runs repeated on both made-up companies with a real model, now with preparation and follow-ups. Results recorded in the ADR.
 **Dependencies:** 1–19
 **Files:** `apps/web/e2e/10-bootcamp.spec.ts`, `apps/api/test/bootcamp.test.ts`, `docs/adr/0018-bootcamp.md` (new), and fixes where needed
 **Scope:** M
 
 ### Complete
-- [ ] Every success criterion in the spec is met. Ready for review.
+- [ ] (Open: the human reviews at Checkpoints B and C, and the quality runs with a real model.) Every success criterion in the spec is met. Ready for review.
+
+## Acceptance criteria and their checks
+
+E2E files are in `apps/web/e2e/`, API tests in `apps/api/test/`, rules in `packages/contracts/test/`. All tests use a scripted model.
+
+| AC | Automated checks | Still to check by hand |
+|---|---|---|
+| 1 Start | `10-bootcamp` "the list": first link, name, where answers are processed; `15-bootcamp-whole`: language | |
+| 2 Preparation | `14-bootcamp-preparation`; `bootcamp-drafts.test.ts` | Quality of drafts from a real model |
+| 3 Interview | `10-bootcamp` "the interview" and "stages 2 to 5"; `bootcamp-answers.test.ts` | Wording and length with a real person |
+| 4 Live map | `10-bootcamp` "the map"; `bootcamp-map.test.ts` | |
+| 5 Suggestions | `13-bootcamp-review`; `bootcamp-analysis.test.ts` | Quality with a real model |
+| 6 Edit the map | `12-bootcamp-map` (keyboard and mouse); `bootcamp-map-edits.test.ts` | |
+| 7 Plan starts by itself | `11-bootcamp-plan`, `13-bootcamp-review` (last stage); `bootcamp-plan-job.test.ts` | |
+| 8 Plan contents | `11-bootcamp-plan`; `bootcamp-plan.test.ts` | Review one EN and one БГ plan from a real model |
+| 9 Honest impact | `bootcamp-impact.test.ts`, `bootcamp-amounts.test.ts`; `11-bootcamp-plan` | |
+| 10 Adjustable | `11-bootcamp-plan`; `bootcamp-impact.test.ts`, `bootcamp-plan-job.test.ts` | |
+| 11 Outdated | `11-bootcamp-plan`, `12-bootcamp-map`; `bootcamp-plan-job.test.ts` | |
+| 12 Model failure | "(AC12)" tests in `11`, `13` and `14`; job errors in the plan, analysis and drafts tests | |
+| 13 Report | `15-bootcamp-whole` (download, same order as the page); `bootcamp-report.test.ts` | |
+| 14 Export | `15-bootcamp-whole` (download against the schema); `bootcamp-report.test.ts` | |
+| 15 Privacy | `bootcamp-privacy.test.ts`; 404 for others in `bootcamp.test.ts` and each feature's tests | |
+| 16 Languages | `15-bootcamp-whole`: no English left on any screen, nor in the report | БГ wording by a native reader |
+| 17 Always included | `10-bootcamp` "turned off"; `bootcamp.test.ts` "turning Bootcamp off" | |
+

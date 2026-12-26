@@ -179,7 +179,7 @@ function Node({ placed: { item, ...box }, selected, faded, onSelect }: { placed:
         className={`flex h-full w-full cursor-pointer flex-col justify-center overflow-hidden rounded-[10px] px-2.5 text-left text-ink hover:border-brand focus-visible:-outline-offset-2 ${look} ${faded ? "opacity-60" : ""}`}
       >
         <span className="line-clamp-2 text-[13.5px] leading-tight font-semibold break-words">{item.name}</span>
-        {note !== "" && <span className={`mt-0.5 truncate text-[11.5px] ${suggested ? "font-semibold text-warn-ink" : "text-muted"}`}>{note}</span>}
+        {note !== "" && <span className={`mt-0.5 truncate text-[11.5px] ${suggested ? "font-semibold text-warn-ink" : "text-ink-2"}`}>{note}</span>}
       </button>
     </foreignObject>
   );

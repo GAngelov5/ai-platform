@@ -26,6 +26,16 @@ export const DRAFTS: Fields[] = [
   { question: "q14", quote: "A customer places many orders", links: [{ from: "Customer", verb: "places", to: "Order", from_many: false, to_many: true }] },
 ];
 
+/** Notes in Bulgarian about the furniture maker of bootcamp-fixtures.ts, and their drafts. */
+export const NOTES_BG = `„Мебели Дъб“ прави кухни по поръчка за домове.
+Търговци (2 души) и цех. Работят с имейл и хартия.`;
+
+export const DRAFTS_BG: Fields[] = [
+  { question: "q1", quote: "прави кухни по поръчка за домове", text: "Кухни по поръчка за домове" },
+  { question: "q6", quote: "Търговци (2 души) и цех.", teams: [{ name: "Търговци", people: 2 }, { name: "Цех", people: null }] },
+  { question: "q7", quote: "Работят с имейл и хартия.", items: ["Имейл", "Хартия"] },
+];
+
 export const improvement = (title: string, change: Fields = {}) => ({
   title,
   problem: "problem:wrong",

@@ -28,7 +28,7 @@ test.describe("preparation (AC2)", () => {
     await expect(page.getByText("Questions with a draft: 7")).toBeVisible();
     await look(page, 500);
 
-    await page.getByRole("link", { name: "Map" }).click();
+    await page.getByRole("link", { name: "Map", exact: true }).click();
     await expect(page.getByRole("button", { name: /^Office/ })).toContainText("Suggested");
     await page.getByRole("link", { name: "Preparation" }).click();
     await page.getByRole("button", { name: "Start the interview" }).click();
@@ -60,7 +60,7 @@ test.describe("preparation (AC2)", () => {
     expect(d.answers.q6).toMatchObject({ value: { teams: [{ name: "Office", people: 3 }, { name: "Drivers", people: 4 }] } });
     expect(Object.keys(d.preparation.drafts)).toEqual(["q10", "q11", "q14"]);
 
-    await page.getByRole("link", { name: "Map" }).click();
+    await page.getByRole("link", { name: "Map", exact: true }).click();
     await expect(page.getByRole("button", { name: /^Office/ })).not.toContainText("Suggested");
     await expect(page.getByRole("button", { name: /^Order/ })).toContainText("Suggested");
     await expect(page.getByRole("button", { name: /^Email/ })).toHaveCount(0);

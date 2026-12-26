@@ -170,13 +170,13 @@ export class MeetingsController {
   async recording(@Ctx() ctx: TrustedContext, @Param("id") id: string, @Res() res: Response): Promise<void> {
     const path = await this.service.recording(ctx, id);
     // Served from inside the recordings folder (which may itself sit under a dot folder such as .local).
-    await new Promise<void>((resolve, reject) =>
+    await new Promise<void>((resolve, reject) => {
       res.sendFile(
         basename(path),
         { root: dirname(path), headers: { "cache-control": "private, no-cache", "x-content-type-options": "nosniff" } },
         (err) => (err && !res.headersSent ? reject(err) : resolve()),
-      ),
-    );
+      );
+    });
   }
 
   /** Writes the protocol again from the transcript, details and speaker names. */

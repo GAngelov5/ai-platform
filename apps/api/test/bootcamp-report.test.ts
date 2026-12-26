@@ -27,6 +27,10 @@ async function reported(opts: { answers?: BootcampAnswers; language?: BootcampLa
   const text = bootcampReport({ bootcamp, map, reviews: [], problems: problemsOf({ answers, map }), plan: { status: plan === null ? "none" : "ready", error: null, content, adjustments, writtenAt: AT.toISOString(), outdated } }, AT);
   return { text, map, content };
 }
+/** The same words in every field of the plan, and in two answers. */
+const planWith = (text: string) =>
+  goodPlan({ improvements: [improvement(text, { change: text, risk: text, benefit: text, test: text, reduction_reason: text })], outline: { d30: [text], d60: [text], d90: [text] }, insights: [{ text, refs: ["q9"] }] });
+const answersWith = (text: string): BootcampAnswers => ({ ...bakery(), q4: { state: "answered", value: { choice: null, text } }, q27: { state: "answered", value: { text } } });
 const headings = (text: string) => text.split("\n").filter((l) => l.startsWith("## ")).map((l) => l.slice(3));
 
 describe("the report", () => {
@@ -89,12 +93,9 @@ describe("the report", () => {
       { op: "rename", id: "entity:order", name: evil },
       { op: "connect", id: "l9", from: "entity:order", to: "entity:order", verb: evil, fromMany: true, toMany: true },
     ];
-    const plan = (text: string) => goodPlan({ improvements: [improvement(text, { change: text, risk: text, benefit: text, test: text, reduction_reason: text })], outline: { d30: [text], d60: [text], d90: [text] }, insights: [{ text, refs: ["q9"] }] });
-    const texts = (t: string): BootcampAnswers => ({ ...bakery(), q4: { state: "answered", value: { choice: null, text: t } }, q27: { state: "answered", value: { text: t } } });
-    const calm = await reported({ name: "x", answers: texts("x"), plan: plan("x"), edits: edits.map((e) => ("name" in e ? { ...e, name: "x" } : "verb" in e ? { ...e, verb: "x" } : e)) });
-    const attacked = await reported({ name: evil, answers: texts(evil), plan: plan(evil), edits });
-    const shape = (text: string) => text.split("\n").map((l) => /^(?:#+ |- |\d+\. | {2,}|\S?)/.exec(l)?.[0].trim() ?? "");
-    expect(shape(attacked.text).length).toBe(shape(calm.text).length);
+    const calm = await reported({ name: "x", answers: answersWith("x"), plan: planWith("x"), edits: edits.map((e) => ("name" in e ? { ...e, name: "x" } : "verb" in e ? { ...e, verb: "x" } : e)) });
+    const attacked = await reported({ name: evil, answers: answersWith(evil), plan: planWith(evil), edits });
+    expect(attacked.text.split("\n").length).toBe(calm.text.split("\n").length);
     expect(attacked.text.split("\n").filter((l) => /^(?:#|```|\||<)/.test(l)).length).toBe(calm.text.split("\n").filter((l) => l.startsWith("#")).length);
     expect(attacked.text).not.toMatch(/(?<!\\)[<`|]|(?<!\\)\[link/);
   });
@@ -110,7 +111,7 @@ describe("bootcamp-map@1", () => {
     ["bg", furniture()],
   ] as const)("has every item, field, stage and link of the map (%s)", (language, answers) => {
     const map = buildMap({ answers, language });
-    const file = BootcampMapExportSchema.parse(JSON.parse(JSON.stringify(exportBootcampMap({ name: "x", language }, map, AT))));
+    const file = BootcampMapExportSchema.parse(exportBootcampMap({ name: "x", language }, map, AT));
     const items = [...file.entities, ...file.teams, ...file.systems, ...file.steps, ...file.problems];
     expect(new Set(items.map((i) => i.id))).toEqual(new Set(map.items.map((i) => i.id)));
     expect(items).toHaveLength(map.items.length);
