@@ -94,6 +94,8 @@ export async function expectAccessible(page: Page, where: string) {
 function focusLook() {
   const el = document.querySelector<HTMLElement>(":focus");
   if (el === null) return null;
+  // The toolbar `next dev` adds to every page isn't part of the app.
+  if (el.localName === "nextjs-portal") return { html: "", seen: true };
   const style = getComputedStyle(el);
   const outlined = style.outlineStyle !== "none" && Number.parseFloat(style.outlineWidth) >= 2;
   const focused = `${style.borderColor} ${style.boxShadow}`;
