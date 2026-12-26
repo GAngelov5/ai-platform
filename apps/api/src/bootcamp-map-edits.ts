@@ -109,7 +109,8 @@ export function fits({ items, links }: BootcampMap, e: MapEdit): boolean {
   }
 }
 
-const touches = (e: MapEdit, id: string): boolean => {
+/** Whether an edit is about this item. */
+export const touches = (e: MapEdit, id: string): boolean => {
   if (e.op === "add") return itemIdOf(e) === id;
   if (e.op === "connect") return e.from === id || e.to === id;
   return e.id === id || (e.op === "merge" && e.into === id);

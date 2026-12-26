@@ -97,7 +97,7 @@ Details, acceptance criteria and checks are in `todo.md`, next to this file.
 **Checkpoint D:** the map can be edited with the keyboard alone, and edits survive changed answers.
 
 ### Phase 5: Follow-ups and suggestions
-- [ ] Task 15: Follow-up questions and suggestions in the API
+- [x] Task 15: Follow-up questions and suggestions in the API
 - [ ] Task 16: End-of-stage screen
 
 **Checkpoint E:** with the model off, the interview still reaches the end without lost answers.

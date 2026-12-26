@@ -37,7 +37,7 @@ export class BootcampController {
     return this.service.update(ctx, id, UpdateBootcampRequestSchema.parse(body));
   }
 
-  /** Saves, skips or marks as "I don't know" one answer. */
+  /** Saves, skips or marks as "I don't know" one answer, also to a follow-up question. */
   @Put(":id/answers/:questionId")
   saveAnswer(@Ctx() ctx: TrustedContext, @Param("id") id: string, @Param("questionId") questionId: string, @Body() body: unknown): Promise<BootcampDetail> {
     return this.service.saveAnswer(ctx, id, questionId, SaveAnswerRequestSchema.parse(body));
@@ -47,6 +47,13 @@ export class BootcampController {
   @Put(":id/map")
   editMap(@Ctx() ctx: TrustedContext, @Param("id") id: string, @Body() body: unknown): Promise<BootcampDetail> {
     return this.service.editMap(ctx, id, EditMapRequestSchema.parse(body));
+  }
+
+  /** Lets the model read a finished stage: follow-up questions and suggestions are ready later. */
+  @Post(":id/stages/:stage/analysis")
+  @HttpCode(202)
+  analyse(@Ctx() ctx: TrustedContext, @Param("id") id: string, @Param("stage") stage: string): Promise<BootcampDetail> {
+    return this.service.analyse(ctx, id, stage);
   }
 
   /** Writes the plan (again); it is ready later. */

@@ -1,6 +1,8 @@
 import type { ModelGateway } from "@platform/ai";
 import {
   answerTo,
+  BOOTCAMP_STAGES,
+  BootcampAnswersSchema,
   BootcampPositionSchema,
   EMPTY_ADJUSTMENTS,
   isEmptyAnswer,
@@ -8,8 +10,9 @@ import {
   withAnswer,
   type AdjustPlanRequest,
   type AnyAnswerValue,
+  type BootcampAnswers,
   type BootcampDetail,
-  type BootcampMap,
+  type BootcampStage,
   type BootcampView,
   type CreateBootcampRequest,
   type EditMapRequest,
@@ -18,11 +21,11 @@ import {
 } from "@platform/contracts";
 import type { BootcampPatch, BootcampRow, Repositories } from "@platform/database";
 import { NotFoundOrForbiddenError, type TrustedContext } from "@platform/security";
+import { analyseStage, type Analysis } from "./bootcamp-analysis.js";
 import { fits, MAX_MAP_EDITS, MAX_MAP_ITEMS, MAX_MAP_LINKS, withEdit } from "./bootcamp-map-edits.js";
-import { buildMap } from "./bootcamp-map.js";
 import { BootcampModelError } from "./bootcamp-model.js";
 import { writePlan } from "./bootcamp-plan.js";
-import { answersOf, basisOf, editsOf, jobNow, planOf, type StoredPlan } from "./bootcamp-state.js";
+import { answersOf, basisOf, editsOf, followUpsOf, jobNow, mapOf, planOf, reviewed, reviewOf, reviewsOf, stageBasis, withAnalysis, withReview, type StoredPlan, type StoredReview } from "./bootcamp-state.js";
 import type { Logger } from "./logger.js";
 
 /** A refusal to show the person, in plain words; it never repeats what they typed. */
@@ -38,8 +41,22 @@ export class BootcampError extends Error {
 
 const conflict = () => new BootcampError("conflict", "This bootcamp was changed in another window. Load the newer version and try again.");
 
-/** The map of a bootcamp as it is stored. */
-const mapOf = (row: BootcampRow): BootcampMap => buildMap({ answers: answersOf(row), language: row.language, edits: editsOf(row) });
+/** The answers with one of them replaced; "not found" for a question this bootcamp doesn't have. */
+function withAnyAnswer(row: BootcampRow, id: string, { state, value }: SaveAnswerRequest): BootcampAnswers {
+  const answers = answersOf(row);
+  if (isQuestionId(id)) return withAnswer(answers, id, state, value);
+  if (!followUpsOf(row).some((f) => f.id === id)) throw new NotFoundOrForbiddenError();
+  const answer = state === "answered" ? { state, value } : { state };
+  return BootcampAnswersSchema.parse({ ...answers, followUps: { ...answers.followUps, [id]: answer } });
+}
+
+/** The last stage: its follow-ups come before the plan. */
+const LAST_STAGE = 6;
+/** The jobs a change started; they run once it is saved. */
+interface Started {
+  review?: BootcampStage;
+  plan?: boolean;
+}
 
 /**
  * Bootcamp: the interview about a client's business, the map calculated from its answers and the
@@ -81,7 +98,11 @@ export class BootcampService {
   private toDetail(r: BootcampRow): BootcampDetail {
     const { status, error, content, adjustments, basis, writtenAt } = jobNow(planOf(r), this.staleMs);
     const plan = { status, error, content, adjustments, writtenAt, outdated: content !== null && basis !== basisOf(r) };
-    return { bootcamp: this.toView(r), answers: answersOf(r), map: mapOf(r), plan };
+    const reviews = reviewsOf(r).map((stored) => {
+      const review = jobNow(stored, this.staleMs);
+      return { stage: review.stage, status: review.status, error: review.error, followUps: review.followUps, suggested: review.suggestions.map((s) => s.id) };
+    });
+    return { bootcamp: this.toView(r), answers: answersOf(r), map: mapOf(r), plan, reviews };
   }
 
   /** Changes the owner's bootcamp under a lock; "not found" for anyone else. */
@@ -113,7 +134,12 @@ export class BootcampService {
   async detail(ctx: TrustedContext, id: string): Promise<BootcampDetail> {
     const row = await this.deps.repos.bootcamps.getForOwner(ctx.customerId, ctx.principalId, id);
     if (row === undefined) throw new NotFoundOrForbiddenError();
-    return this.toDetail(row);
+    if (!this.isPlanDue(row)) return this.toDetail(row);
+    // A restart cut the last stage's analysis off before it could start the plan.
+    const started: Started = {};
+    const next = await this.change(ctx, id, (current) => this.withPlanIfDue(current, {}, started));
+    this.runStarted(ctx, next, started);
+    return this.toDetail(next);
   }
 
   async update(ctx: TrustedContext, id: string, req: UpdateBootcampRequest): Promise<BootcampDetail> {
@@ -125,25 +151,21 @@ export class BootcampService {
   }
 
   async saveAnswer(ctx: TrustedContext, id: string, questionId: string, req: SaveAnswerRequest): Promise<BootcampDetail> {
-    if (!isQuestionId(questionId)) throw new NotFoundOrForbiddenError();
-    // Checked before the row is locked, so a wrong answer is refused without touching the database.
-    const checked = answerTo<AnyAnswerValue>(withAnswer({}, questionId, req.state, req.value)[questionId]);
-    if (checked !== undefined && isEmptyAnswer(checked)) throw new BootcampError("empty_answer", "Write an answer, or skip the question.");
-    let claimed = false;
+    const started: Started = {};
     const row = await this.save(ctx, id, req.revision, (current) => {
-      const patch: BootcampPatch = { answers: withAnswer(answersOf(current), questionId, req.state, req.value) };
+      const answers = withAnyAnswer(current, questionId, req);
+      const saved = answerTo<AnyAnswerValue>(isQuestionId(questionId) ? answers[questionId] : answers.followUps?.[questionId]);
+      if (saved !== undefined && isEmptyAnswer(saved)) throw new BootcampError("empty_answer", "Write an answer, or skip the question.");
+      const patch: BootcampPatch = { answers };
       if (req.position !== undefined) patch.currentQuestion = req.position;
-      if (questionId !== "q27") return patch;
-      patch.status = "finished";
-      // The end of the interview starts the plan; later ones are up to the person.
-      const plan = planOf(current);
-      if (plan.status === "none") {
-        patch.plan = this.claimed(plan);
-        claimed = true;
+      if (questionId === "q27") {
+        patch.status = "finished";
+        // The end of the interview starts the plan; later ones are up to the person.
+        if (planOf(current).status === "none") Object.assign(patch, this.withReviewStarted({ ...current, ...patch }, LAST_STAGE, started));
       }
-      return patch;
+      return this.withPlanIfDue(current, patch, started);
     });
-    if (claimed) this.runPlan(ctx, row);
+    this.runStarted(ctx, row, started);
     return this.toDetail(row);
   }
 
@@ -160,7 +182,71 @@ export class BootcampService {
     return this.toDetail(row);
   }
 
+  // ---- The end of a stage ---------------------------------------------------------------------
+
+  /** Starts reading a stage, unless that is going on or nothing changed since the last time. */
+  async analyse(ctx: TrustedContext, id: string, wanted: string): Promise<BootcampDetail> {
+    const stage = BOOTCAMP_STAGES.find((s) => String(s) === wanted);
+    if (stage === undefined) throw new NotFoundOrForbiddenError();
+    const started: Started = {};
+    const row = await this.change(ctx, id, (current) => this.withReviewStarted(current, stage, started));
+    this.runStarted(ctx, row, started);
+    return this.toDetail(row);
+  }
+
+  private withReviewStarted(row: BootcampRow, stage: BootcampStage, started: Started): BootcampPatch | undefined {
+    const review = jobNow(reviewOf(row, stage), this.staleMs);
+    const basis = stageBasis(row, stage);
+    if (review.status === "pending" || (review.status === "ready" && review.basis === basis)) return undefined;
+    started.review = stage;
+    return { followUps: withReview(row, this.claimed({ ...reviewed(row, review), basis })) };
+  }
+
+  private runAnalysis(ctx: TrustedContext, claim: BootcampRow, stage: BootcampStage): void {
+    const { startedAt, status } = reviewOf(claim, stage);
+    if (status !== "pending") return;
+    this.run(ctx, "bootcamp.stage.analysed", claim.id, async () => {
+      let found: Analysis | undefined;
+      let failure: BootcampModelError | undefined;
+      try {
+        found = await analyseStage({ model: this.deps.model, stage, answers: answersOf(claim), map: mapOf(claim), language: claim.language, asked: followUpsOf(claim) });
+      } catch (error) {
+        failure = error instanceof BootcampModelError ? error : new BootcampModelError("unavailable");
+      }
+      const started: Started = {};
+      const row = await this.finish(ctx, claim.id, (current) => {
+        const review = reviewOf(current, stage);
+        if (review.status !== "pending" || review.startedAt !== startedAt) return undefined;
+        const done: StoredReview = found === undefined ? { ...review, status: "failed", error: failure?.code ?? "unavailable" } : { ...withAnalysis(current, review, found), status: "ready" };
+        return this.withPlanIfDue(current, { followUps: withReview(current, done) }, started);
+      });
+      if (row !== undefined) this.runStarted(ctx, row, started);
+      return failure?.code;
+    });
+  }
+
   // ---- The plan ------------------------------------------------------------------------------
+
+  /** The interview is over, there is no plan yet, and the last stage has nothing more to ask; its analysis may have failed. */
+  private isPlanDue(row: BootcampRow): boolean {
+    if (row.status !== "finished" || planOf(row).status !== "none") return false;
+    const last = jobNow(reviewOf(row, LAST_STAGE), this.staleMs);
+    const answers = answersOf(row).followUps ?? {};
+    return last.status !== "pending" && last.followUps.every((f) => answers[f.id] !== undefined);
+  }
+
+  /** The patch, with the plan started when it is due after it. */
+  private withPlanIfDue(row: BootcampRow, patch: BootcampPatch, started: Started): BootcampPatch {
+    const next = { ...row, ...patch };
+    if (!this.isPlanDue(next)) return patch;
+    started.plan = true;
+    return { ...patch, plan: this.claimed(planOf(next)) };
+  }
+
+  private runStarted(ctx: TrustedContext, row: BootcampRow, started: Started): void {
+    if (started.review !== undefined) this.runAnalysis(ctx, row, started.review);
+    if (started.plan === true) this.runPlan(ctx, row);
+  }
 
   /** A job that starts now; with the development model it fails at once, without being asked. */
   private claimed<J extends object>(job: J) {
@@ -200,7 +286,7 @@ export class BootcampService {
       let result: Partial<StoredPlan>;
       let failure: BootcampModelError | undefined;
       try {
-        const content = await writePlan({ model: this.deps.model, answers, map: mapOf(claim), language: claim.language });
+        const content = await writePlan({ model: this.deps.model, answers, map: mapOf(claim), language: claim.language, followUps: followUpsOf(claim) });
         result = { status: "ready", content, basis: basisOf(claim), adjustments: EMPTY_ADJUSTMENTS, writtenAt: new Date().toISOString() };
       } catch (error) {
         failure = error instanceof BootcampModelError ? error : new BootcampModelError("unavailable");
@@ -218,8 +304,8 @@ export class BootcampService {
   // ---- Background jobs -----------------------------------------------------------------------
 
   /** Writes a job's result; the bootcamp may have been deleted meanwhile. */
-  private async finish(ctx: TrustedContext, id: string, change: (row: BootcampRow) => BootcampPatch | undefined): Promise<void> {
-    await this.deps.repos.bootcamps.change(ctx.customerId, ctx.principalId, id, change);
+  private finish(ctx: TrustedContext, id: string, change: (row: BootcampRow) => BootcampPatch | undefined): Promise<BootcampRow | undefined> {
+    return this.deps.repos.bootcamps.change(ctx.customerId, ctx.principalId, id, change);
   }
 
   /** Runs a job in the background and records how it ended, never what it read or wrote. `work` returns why it failed, if it did. */

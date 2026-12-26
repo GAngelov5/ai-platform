@@ -14,6 +14,7 @@ import {
   type BootcampAnswers,
   type BootcampLanguage,
   type BootcampMap,
+  type FollowUp,
   type PlanContent,
   type PlanImprovement,
   type PlanInsight,
@@ -35,6 +36,7 @@ export interface PlanInput {
   answers: BootcampAnswers;
   map: BootcampMap;
   language: BootcampLanguage;
+  followUps?: readonly FollowUp[];
 }
 
 const ENOUGH = 3;
@@ -116,8 +118,9 @@ const asPercent = (n: number) => (n > 0 && n <= 1 ? n * 100 : n);
 const confidenceOf = (n: number | null) => CONFIDENCE_STEPS.toReversed().find((s) => n !== null && asPercent(n) >= s - 10) ?? CONFIDENCE_STEPS[0];
 
 /** Everything a plan may refer to: answered questions and checked items on the map. */
-function referable({ answers, map }: PlanInput): ReadonlyMap<string, string> {
-  const ids = [...QUESTION_IDS.filter((q) => answers[q]?.state === "answered"), ...map.items.filter((i) => i.status !== "suggested").map((i) => i.id)];
+function referable({ answers, map, followUps = [] }: PlanInput): ReadonlyMap<string, string> {
+  const extra = followUps.flatMap((f) => (answers.followUps?.[f.id]?.state === "answered" ? [f.id] : []));
+  const ids = [...QUESTION_IDS.filter((q) => answers[q]?.state === "answered"), ...extra, ...map.items.filter((i) => i.status !== "suggested").map((i) => i.id)];
   return new Map(ids.map((id) => [id.toLowerCase(), id]));
 }
 
@@ -204,11 +207,16 @@ export function problemsOf({ answers, map }: Pick<PlanInput, "answers" | "map">)
     });
 }
 
-function unknownsOf(answers: BootcampAnswers): PlanContent["unknowns"] {
-  return QUESTION_IDS.flatMap((source) => {
-    const state = answers[source]?.state ?? "unanswered";
-    return state === "answered" ? [] : [{ source, reason: state }];
+function unknownsOf(answers: BootcampAnswers, followUps: readonly FollowUp[]): PlanContent["unknowns"] {
+  const core = QUESTION_IDS.flatMap((source): PlanContent["unknowns"] => {
+    const reason = answers[source]?.state ?? "unanswered";
+    return reason === "answered" ? [] : [{ source, reason }];
   });
+  const extra = followUps.flatMap(({ id, question }): PlanContent["unknowns"] => {
+    const reason = answers.followUps?.[id]?.state ?? "unanswered";
+    return reason === "answered" ? [] : [{ source: id, reason, question }];
+  });
+  return [...core, ...extra];
 }
 
 // ---- The plan --------------------------------------------------------------------------------
@@ -218,16 +226,16 @@ type Written = Pick<PlanContent, "insights" | "improvements" | "outline">;
 const worth = (p: Written | undefined) => (p === undefined || p.improvements.length === 0 ? 0 : Math.min(ENOUGH, p.insights.length) + Math.min(ENOUGH, p.improvements.length));
 
 export async function writePlan(input: PlanInput & { model: ModelGateway }): Promise<PlanContent> {
-  const { answers, language } = input;
+  const { answers, language, followUps = [] } = input;
   const problems = problemsOf(input);
-  const base = { goal: goalOf(answers, language), problems, unknowns: unknownsOf(answers) };
+  const base = { goal: goalOf(answers, language), problems, unknowns: unknownsOf(answers, followUps) };
   // Nothing to solve: the plan then says which questions to answer.
   if (problems.length === 0) return { ...base, insights: [], improvements: [], outline: { d30: [], d60: [], d90: [] }, short: true };
 
   const known = referable(input);
   const amounts = knownAmounts(answers);
   const system = systemPrompt(language);
-  const data = { answers: answerTexts(answers, language), ...mapFacts(input.map, answers) };
+  const data = { answers: answerTexts(answers, language, followUps), ...mapFacts(input.map, answers) };
 
   /** One try; undefined when a failure may be passed over. */
   const attempt = async (note: string | undefined, mayFail: (failure: BootcampModelError) => boolean): Promise<Written | undefined> => {

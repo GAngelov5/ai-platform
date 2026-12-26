@@ -1,4 +1,4 @@
-import { answerTo, QUESTION_IDS, questionOf, type BootcampAnswers, type BootcampLanguage, type BootcampMap, type MapItem, type QuestionId } from "@platform/contracts";
+import { answerTo, QUESTION_IDS, questionOf, type BootcampAnswers, type BootcampLanguage, type BootcampMap, type FollowUp, type MapItem, type QuestionId } from "@platform/contracts";
 
 /**
  * What the model is told about a bootcamp. Anything on the map is described from the map, so a
@@ -9,7 +9,7 @@ import { answerTo, QUESTION_IDS, questionOf, type BootcampAnswers, type Bootcamp
 const joined = (...parts: readonly (string | null | undefined)[]) => parts.filter((p) => p !== null && p !== undefined && p !== "").join(". ");
 
 /** The answers that aren't (only) items on the map, in words. */
-export function answerTexts(answers: BootcampAnswers, language: BootcampLanguage): { id: QuestionId; question: string; answer: string }[] {
+export function answerTexts(answers: BootcampAnswers, language: BootcampLanguage, followUps: readonly FollowUp[] = []): { id: string; question: string; answer: string }[] {
   const chips = (a: { chips: string[]; text: string } | undefined) => joined(a?.chips.join(", "), a?.text);
   const q4 = answerTo(answers.q4);
   const q5 = answerTo(answers.q5);
@@ -30,10 +30,9 @@ export function answerTexts(answers: BootcampAnswers, language: BootcampLanguage
     q26: q26 && JSON.stringify({ who: q26.text, hours_a_week: q26.hours }),
     q27: answerTo(answers.q27)?.text,
   };
-  return QUESTION_IDS.flatMap((id) => {
-    const answer = texts[id];
-    return answer === undefined || answer === "" ? [] : [{ id, question: questionOf(id).text[language], answer }];
-  });
+  const core = QUESTION_IDS.map((id) => ({ id, question: questionOf(id).text[language], answer: texts[id] }));
+  const extra = followUps.map(({ id, question }) => ({ id, question, answer: answerTo(answers.followUps?.[id])?.text }));
+  return [...core, ...extra].flatMap(({ answer, ...rest }) => (answer === undefined || answer === "" ? [] : [{ ...rest, answer }]));
 }
 
 const MARKS = {

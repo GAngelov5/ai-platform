@@ -8,14 +8,17 @@ import { seedFixtures } from "@platform/worker/seed";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { boot, finished, reasonOf, ScriptedModel, type Booted, type Client } from "./bootcamp-client.js";
 import { bakery } from "./bootcamp-fixtures.js";
-import { goodPlan } from "./bootcamp-replies.js";
+import { goodPlan, isAnalysis } from "./bootcamp-replies.js";
 
 let db: Database;
 let close: () => Promise<void>;
 let api: Booted;
 let alice: Client;
 const planned = () => JSON.stringify(goodPlan());
-const model = new ScriptedModel(planned);
+/** What the model answers when it writes the plan. Reading the last stage, which comes first, finds nothing. */
+const plan = new ScriptedModel(planned);
+const model = new ScriptedModel(async (req) => (isAnalysis(req) ? "{}" : (await plan.generate(req)).text));
+let release = () => {};
 
 beforeAll(async () => {
   ({ db, close } = await createTestDatabase());
@@ -24,9 +27,10 @@ beforeAll(async () => {
   alice = await api.as("alice");
 });
 afterEach(async () => {
+  release();
   await finished(api);
-  model.reply = planned;
-  model.calls.length = 0;
+  plan.reply = planned;
+  plan.calls.length = 0;
 });
 afterAll(async () => {
   await api.app.close();
@@ -39,8 +43,12 @@ async function atTheLastQuestion(answers: BootcampAnswers = { ...bakery(), q27: 
   await createRepositories(db).bootcamps.change("cust_demo", "alice", bootcamp.id, () => ({ answers, currentQuestion: "q27" }));
   return (await client.req("GET", `/api/bootcamps/${bootcamp.id}`)).detail;
 }
-const finish = async (d: BootcampDetail, client = alice, body: { state: string; value?: { text: string } } = { state: "answered", value: { text: "No wrong boxes." } }) =>
-  (await client.req("PUT", `/api/bootcamps/${d.bootcamp.id}/answers/q27`, { revision: d.bootcamp.revision, position: "done", ...body })).detail;
+/** Answers question 27 and waits until the plan is being written, which is after the last stage was read. */
+const finish = async (d: BootcampDetail, client = alice, body: { state: string; value?: { text: string } } = { state: "answered", value: { text: "No wrong boxes." } }) => {
+  let now = (await client.req("PUT", `/api/bootcamps/${d.bootcamp.id}/answers/q27`, { revision: d.bootcamp.revision, position: "done", ...body })).detail;
+  while (now.plan.status === "none") now = (await client.req("GET", `/api/bootcamps/${d.bootcamp.id}`)).detail;
+  return now;
+};
 const read = async (d: BootcampDetail) => (await alice.req("GET", `/api/bootcamps/${d.bootcamp.id}`)).detail;
 const planOf = (d: BootcampDetail): PlanView => d.plan;
 const writeAgain = (d: BootcampDetail) => alice.req("POST", `/api/bootcamps/${d.bootcamp.id}/plan`);
@@ -50,18 +58,17 @@ const adjust = (d: BootcampDetail, adjustments: PlanAdjustments) => alice.req("P
 function gate() {
   const waiting: (() => void)[] = [];
   let open = false;
-  model.reply = () =>
+  plan.reply = () =>
     open
       ? planned()
       : new Promise((resolve) => {
           waiting.push(() => resolve(planned()));
         });
-  return {
-    release: () => {
-      open = true;
-      for (const answer of waiting) answer();
-    },
+  release = () => {
+    open = true;
+    for (const answer of waiting) answer();
   };
+  return { release };
 }
 
 async function withPlan() {
@@ -99,7 +106,7 @@ describe("the plan starts by itself", () => {
     await finish(d);
     held.release();
     await finished(api);
-    expect(model.calls).toHaveLength(1);
+    expect(plan.calls).toHaveLength(1);
   });
 
   it("not before the end", async () => {
@@ -123,14 +130,14 @@ describe("when the model fails", () => {
     ["unavailable", () => Promise.reject(new Error("anything else"))],
     ["unusable", () => "Sorry, I can't."],
   ])("the plan says why (%s), keeps the answers and can be tried again", async (error, reply) => {
-    model.reply = reply;
+    plan.reply = reply;
     const d = await finish(await atTheLastQuestion());
     await finished(api);
     const failed = await read(d);
     expect(planOf(failed)).toMatchObject({ status: "failed", error, content: null });
     expect(failed.answers).toEqual({ ...bakery(), q27: { state: "answered", value: { text: "No wrong boxes." } } });
 
-    model.reply = planned;
+    plan.reply = planned;
     const retried = await writeAgain(failed);
     expect(planOf(retried.detail)).toMatchObject({ status: "pending", error: null });
     await finished(api);
@@ -164,7 +171,7 @@ describe("when the model fails", () => {
 
   it("keeps the old plan when writing it again fails", async () => {
     const d = await withPlan();
-    model.reply = () => "nothing";
+    plan.reply = () => "nothing";
     await writeAgain(d);
     await finished(api);
     expect(planOf(await read(d))).toMatchObject({ status: "failed", error: "unusable", content: planOf(d).content });
@@ -185,12 +192,12 @@ describe("adjusting the estimates", () => {
 
   it("is saved without the model, and isn't a change of the answers", async () => {
     const d = await withPlan();
-    model.calls.length = 0;
+    plan.calls.length = 0;
     const adjusted = await adjust(d, change);
     expect(adjusted.status).toBe(200);
     expect(planOf(adjusted.detail)).toMatchObject({ adjustments: change, outdated: false, status: "ready" });
     expect(planOf(await read(d)).adjustments).toEqual(change);
-    expect(model.calls).toHaveLength(0);
+    expect(plan.calls).toHaveLength(0);
     expect(reasonOf(await adjust(d, change))).toBe("bootcamp_conflict");
   });
 
@@ -231,7 +238,7 @@ describe("an outdated plan", () => {
 
 describe("the record of what happened", () => {
   it("has the outcome and the model, but nothing anyone wrote", async () => {
-    model.reply = () => "MODEL-SECRET";
+    plan.reply = () => "MODEL-SECRET";
     const answers: BootcampAnswers = { ...bakery(), q1: { state: "answered", value: { text: "ANSWER-SECRET" } }, q27: undefined };
     const d = await finish(await atTheLastQuestion(answers));
     await finished(api);

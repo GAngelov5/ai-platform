@@ -12,7 +12,8 @@ import {
   type MapLinkKind,
   type MapMark,
 } from "@platform/contracts";
-import { blankItem, withEdits } from "./bootcamp-map-edits.js";
+import { sameName, type Suggestion } from "./bootcamp-analysis.js";
+import { blankItem, touches, withEdits } from "./bootcamp-map-edits.js";
 
 /**
  * The business map, calculated from the answers every time. Things keep the id they got when they
@@ -68,6 +69,12 @@ class MapBuilder {
 
   push(link: MapLink): void {
     if (this.items.has(link.from) && this.items.has(link.to) && !this.links.some((l) => l.id === link.id)) this.links.push(link);
+  }
+
+  /** Adds what the model found, marked "suggested", unless a person has written it down since. */
+  suggest({ id, name, kind, source }: Suggestion, reviewed: boolean): void {
+    if (!reviewed && [...this.items.values()].some((i) => sameName(i.name) === sameName(name))) return;
+    this.items.set(id, blankItem({ id, kind, name, status: "suggested", sources: [source] }));
   }
 
   build(): BootcampMap {
@@ -136,11 +143,17 @@ function complete(map: BootcampMap): BootcampMap {
   return { ...map, items };
 }
 
-export function buildMap(input: { answers: BootcampAnswers; language: BootcampLanguage; edits?: readonly MapEdit[] }): BootcampMap {
+export function buildMap(input: { answers: BootcampAnswers; language: BootcampLanguage; edits?: readonly MapEdit[]; suggestions?: readonly Suggestion[] }): BootcampMap {
+  const { edits = [], suggestions = [] } = input;
   const map = new MapBuilder(input.language);
   addPeople(map, input.answers);
   addThings(map, input.answers);
   addWork(map, input.answers);
   addProblems(map, input.answers);
-  return complete(withEdits(map.build(), input.edits ?? []));
+  for (const s of suggestions) {
+    const reviewed = edits.some((e) => touches(e, s.id));
+    // Without the answer it came from, there is nothing left to check it against.
+    if (reviewed || input.answers[s.source]?.state === "answered") map.suggest(s, reviewed);
+  }
+  return complete(withEdits(map.build(), edits));
 }

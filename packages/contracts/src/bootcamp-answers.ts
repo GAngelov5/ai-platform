@@ -118,6 +118,9 @@ export type AnyAnswerValue = AnswerValue<QuestionId>;
 const stored = <S extends z.ZodType>(value: S) =>
   z.discriminatedUnion("state", [z.strictObject({ state: z.literal("answered"), value }), z.strictObject({ state: z.literal("skipped") }), z.strictObject({ state: z.literal("unknown") })]).optional();
 
+/** "f3-1a2b3c": the stage a follow-up question belongs to, and which one it is. */
+export const FollowUpIdSchema = z.string().regex(/^f[1-6]-[a-z0-9]{4,20}$/);
+
 export const BootcampAnswersSchema = z.strictObject({
   q1: stored(VALUES.q1),
   q2: stored(VALUES.q2),
@@ -146,6 +149,7 @@ export const BootcampAnswersSchema = z.strictObject({
   q25: stored(VALUES.q25),
   q26: stored(VALUES.q26),
   q27: stored(VALUES.q27),
+  followUps: z.record(FollowUpIdSchema, stored(Text)).optional(),
 });
 export type BootcampAnswers = z.infer<typeof BootcampAnswersSchema>;
 

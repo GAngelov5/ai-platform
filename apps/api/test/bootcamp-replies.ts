@@ -1,5 +1,10 @@
 /** What a model that does its job answers about the bakery (bootcamp-fixtures.ts), for the API and end-to-end tests. */
 
+import type { GenerateRequest } from "@platform/ai";
+
+/** Which of Bootcamp's requests this is. */
+export const isAnalysis = (req: GenerateRequest) => req.system?.includes('"stage_questions"') === true;
+
 /** Fields of the model's answer; tests also put the wrong things in them. */
 export type Fields = Record<string, string | number | null | readonly (string | number | Fields)[] | { [key: string]: string | number | readonly (string | number)[] }>;
 

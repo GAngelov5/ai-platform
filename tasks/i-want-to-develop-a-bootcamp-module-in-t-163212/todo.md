@@ -222,14 +222,14 @@ Plan: `tasks/i-want-to-develop-a-bootcamp-module-in-t-163212/plan.md`. Spec: `sp
 
 ## Phase 5: Follow-ups and suggestions
 
-- [ ] ### Task 15: Follow-up questions and suggestions in the API
+- [x] ### Task 15: Follow-up questions and suggestions in the API
 **Description:** `POST /:id/stages/:stage/analysis` runs a background job that proposes up to 2 follow-up questions and the items found in free text.
 **Acceptance criteria:**
-- [ ] Follow-ups can be answered or skipped like other questions and are used by the plan. Suggestions appear on the map as "Suggested", with the answer they came from. Wrong references are dropped, and so are items already on the map.
-- [ ] Two stages can be analysed at once without losing either result, and a finishing job never causes a 409.
-- [ ] After question 27 the plan waits for stage 6 follow-ups, then starts by itself. If the analysis fails, the plan starts anyway.
+- [x] Follow-ups can be answered or skipped like other questions and are used by the plan. Suggestions appear on the map as "Suggested", with the answer they came from. Wrong references are dropped, and so are items already on the map.
+- [x] Two stages can be analysed at once without losing either result, and a finishing job never causes a 409.
+- [x] After question 27 the plan waits for stage 6 follow-ups, then starts by itself. If the analysis fails, the plan starts anyway.
 **Verification:**
-- [ ] Parser unit tests. API tests for overlapping stages, model failure and the stage 6 sequence.
+- [x] Parser unit tests. API tests for overlapping stages, model failure and the stage 6 sequence.
 **Dependencies:** 11, 13
 **Files:** `apps/api/src/bootcamp-analysis.ts` (new), `bootcamp.service.ts`, `bootcamp.controller.ts`, `bootcamp-map.ts`, `packages/database/src/repositories.ts`
 **Scope:** M

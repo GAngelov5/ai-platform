@@ -1,13 +1,15 @@
 /**
  * What the end-to-end server's scripted model answers to Bootcamp. It builds its answers from the
  * data it was sent, so they refer to things that exist. A first answer that says "the model is down"
- * makes the plan fail once.
+ * makes the plan fail once and every reading of a stage fail. An answer with "somebody" gets a
+ * follow-up question, and one with "whiteboard", "courier" or "oven" a suggestion.
  */
 import { ModelGatewayError, type GenerateRequest } from "@platform/ai";
 import { z } from "zod";
-import { improvement } from "./bootcamp-replies.js";
+import { improvement, isAnalysis } from "./bootcamp-replies.js";
 
 const Data = z.object({
+  stage_questions: z.array(z.string()).default([]),
   answers: z.array(z.object({ id: z.string(), answer: z.string() })).default([]),
   items: z.array(z.object({ id: z.string(), kind: z.string(), name: z.string() })).default([]),
 });
@@ -34,6 +36,19 @@ function plan({ answers, items }: Data) {
   };
 }
 
+function analysis({ answers, stage_questions }: Data) {
+  const about = answers.filter((a) => stage_questions.includes(a.id));
+  const having = (word: string) => about.filter((a) => a.answer.toLowerCase().includes(word)).map((a) => a.id);
+  return {
+    follow_ups: having("somebody").map((id) => ({ question: "Who is “somebody”?", about: [id] })),
+    items: [
+      ...having("whiteboard").map((source) => ({ kind: "system", name: "Whiteboard", source })),
+      ...having("courier").map((source) => ({ kind: "team", name: "Courier", source })),
+      ...having("oven").map((source) => ({ kind: "entity", name: "Oven", source })),
+    ],
+  };
+}
+
 const failedOnce = new Set<string>();
 
 /** The answer to a Bootcamp request; undefined when the request isn't Bootcamp's. */
@@ -41,9 +56,10 @@ export function bootcampReply(req: GenerateRequest): string | undefined {
   const data = dataOf(req);
   if (data === undefined) return undefined;
   const [first] = data.answers;
-  if (first?.answer.includes("the model is down") === true && !failedOnce.has(first.answer)) {
-    failedOnce.add(first.answer);
+  const reading = isAnalysis(req);
+  if (first?.answer.includes("the model is down") === true && (reading || !failedOnce.has(first.answer))) {
+    if (!reading) failedOnce.add(first.answer);
     throw new ModelGatewayError("unavailable", "scripted failure");
   }
-  return JSON.stringify(plan(data));
+  return JSON.stringify(reading ? analysis(data) : plan(data));
 }
