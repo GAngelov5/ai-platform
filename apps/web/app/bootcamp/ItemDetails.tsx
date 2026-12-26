@@ -26,7 +26,7 @@ function Names({ rows }: { rows: readonly MapDetail[] }) {
   return (
     <ul className="m-0 mt-1 flex list-none flex-wrap gap-1.5 p-0">
       {rows.map((r) => (
-        <li key={r.id} className="flex items-center gap-1.5 rounded-lg border border-line bg-canvas px-2 py-0.5 text-[13.5px] break-words">
+        <li key={r.id} className="flex items-center gap-1.5 rounded-lg border border-line bg-canvas px-2 py-0.5 text-[13.5px]">
           {r.name} <StatusBadge status={r.status} />
         </li>
       ))}
@@ -55,12 +55,12 @@ export function ItemDetails({ item, map, onSelect, onQuestion, onEdit }: Details
   };
   const known = (n: number | null) => (n === null ? "?" : n.toLocaleString(lang));
   return (
-    <div className="text-[14px]">
+    <div className="text-[14px] wrap-anywhere">
       <p className="flex flex-wrap items-center gap-2 text-[13px] text-muted">
         {t(`bootcamp.kind.${item.kind}`)} <StatusBadge status={item.status} />
       </p>
       {item.people !== null && <p>{t("bootcamp.peopleCount", { n: item.people })}</p>}
-      {item.description !== "" && <p className="mt-1 break-words whitespace-pre-wrap">{item.description}</p>}
+      {item.description !== "" && <p className="mt-1 whitespace-pre-wrap">{item.description}</p>}
       {figures !== null && <p className="mt-1">{t("bootcamp.figuresText", { times: known(figures.times), per: t(`bootcamp.per.${figures.per}`).toLocaleLowerCase(lang), minutes: known(figures.minutes), people: known(figures.people) })}</p>}
       {item.marks.length > 0 && (
         <ul className="m-0 mt-1 list-disc pl-5">

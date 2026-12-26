@@ -103,7 +103,7 @@ export function Chip({ name, on, disabled, onToggle }: { name: string; on: boole
       aria-pressed={on}
       disabled={disabled}
       onClick={onToggle}
-      className={`min-h-9 cursor-pointer rounded-full border px-3.5 text-[13.5px] font-semibold disabled:cursor-default disabled:opacity-50 ${on ? "border-brand bg-brand-soft text-brand" : "border-line-strong bg-surface text-ink-2 hover:border-brand"}`}
+      className={`min-h-9 cursor-pointer rounded-[18px] border px-3.5 text-[13.5px] font-semibold wrap-anywhere disabled:cursor-default disabled:opacity-50 ${on ? "border-brand bg-brand-soft text-brand" : "border-line-strong bg-surface text-ink-2 hover:border-brand"}`}
     >
       {on && <span aria-hidden>✓ </span>}
       {name}

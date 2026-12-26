@@ -113,7 +113,7 @@ function SelectedItem({ item, onClose, children }: { item: MapItem; onClose: () 
   return (
     <aside aria-label={t("bootcamp.details")} onKeyDown={(e) => e.key === "Escape" && close()} className="self-start rounded-[12px] border border-line bg-canvas p-3.5">
       <div className="flex items-start gap-2">
-        <h3 ref={heading} tabIndex={-1} className="min-w-0 flex-1 text-[16px] font-bold break-words outline-none">
+        <h3 ref={heading} tabIndex={-1} className="min-w-0 flex-1 text-[16px] font-bold wrap-anywhere outline-none">
           {item.name}
         </h3>
         <button type="button" onClick={close} aria-label={t("bootcamp.closeDetails")} className={`${buttonClass} min-w-9 px-2`}>

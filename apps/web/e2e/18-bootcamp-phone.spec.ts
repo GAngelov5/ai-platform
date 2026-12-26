@@ -1,20 +1,9 @@
 /** No page scrolls sideways on a phone: every Bootcamp screen, in both languages, at the usual phone widths. */
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test } from "@playwright/test";
 import { BOOTCAMP_QUESTIONS } from "@platform/contracts";
 import { BAKERY_VALUES, FURNITURE_VALUES } from "../../api/test/bootcamp-fixtures";
-import { openAt } from "./bootcamp";
+import { fits, openAt, PHONE_WIDTHS } from "./bootcamp";
 import { api, signIn } from "./helpers";
-
-const WIDTHS = [320, 360, 375, 390, 412];
-
-/** Compares the page with the window at each width. All that don't fit are reported, not only the first. */
-async function fits(page: Page, where: string) {
-  for (const width of WIDTHS) {
-    await page.setViewportSize({ width, height: 844 });
-    const over = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
-    expect.soft(over, `${where} at ${width} px`).toBe(0);
-  }
-}
 
 for (const { language, button, answers, improvements } of [
   { language: "en", button: "EN", answers: BAKERY_VALUES, improvements: "Improvements, the best first" },
@@ -60,7 +49,7 @@ for (const { language, button, answers, improvements } of [
         await page.goto(path);
         const links = page.locator("header nav a");
         await expect(links).toHaveCount(who === "dana" ? 5 : 4);
-        for (const width of WIDTHS) {
+        for (const width of PHONE_WIDTHS) {
           await page.setViewportSize({ width, height: 844 });
           for (const link of await links.all()) {
             const box = await link.boundingBox();

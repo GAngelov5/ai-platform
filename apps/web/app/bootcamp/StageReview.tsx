@@ -112,10 +112,10 @@ function SuggestionRow({ item, onEdit, onGo }: { item: MapItem; onEdit: Bootcamp
   return (
     <li aria-label={item.name} className="rounded-[12px] border border-dashed border-warn-line bg-surface p-3">
       <div className="flex flex-wrap items-center gap-2">
-        <span className="font-semibold break-words">{item.name}</span>
+        <span className="font-semibold wrap-anywhere">{item.name}</span>
         <span className="text-[13px] text-muted">{t(`bootcamp.kind.${item.kind}`)}</span>
         <StatusBadge status={item.status} />
-        <div className="ml-auto flex gap-1.5">
+        <div className="ml-auto flex flex-wrap gap-1.5">
           <button type="button" disabled={busy} aria-label={t("bootcamp.review.keep", { name: item.name })} onClick={() => void act({ op: "confirm", id: item.id })} className={buttonClass}>
             {t("bootcamp.edit.keep")}
           </button>

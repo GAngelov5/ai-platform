@@ -47,7 +47,7 @@ function PerProblem({ problems, onGo, children }: PerProblemProps & { children: 
     <div className="flex flex-col gap-3">
       {problems.map((p) => (
         <fieldset key={p.id} className="m-0 min-w-0 rounded-[12px] border border-line p-3.5">
-          <legend className="px-1 font-bold">{p.name}</legend>
+          <legend className="max-w-full px-1 font-bold wrap-anywhere">{p.name}</legend>
           {children(p)}
         </fieldset>
       ))}

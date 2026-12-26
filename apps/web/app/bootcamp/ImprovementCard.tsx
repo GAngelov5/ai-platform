@@ -16,7 +16,7 @@ function Line({ name, children }: { name: string; children: React.ReactNode }) {
   return (
     <div className="grid gap-x-3 sm:grid-cols-[130px_1fr]">
       <dt className="text-[13px] font-semibold text-muted">{name}</dt>
-      <dd className="m-0 break-words">{children}</dd>
+      <dd className="m-0 wrap-anywhere">{children}</dd>
     </div>
   );
 }
@@ -38,8 +38,8 @@ export function ImprovementCard({ place, calculated, problem, adjustments, chang
           {place}
         </span>
         <div className="min-w-0 flex-1">
-          <h3 className="text-[16.5px] leading-snug font-bold break-words">{improvement.title}</h3>
-          <p className="text-[13.5px] text-muted">{t("bootcamp.plan.solves", { problem: problem?.problem.name ?? "" })}</p>
+          <h3 className="text-[16.5px] leading-snug font-bold wrap-anywhere">{improvement.title}</h3>
+          <p className="text-[13.5px] wrap-anywhere text-muted">{t("bootcamp.plan.solves", { problem: problem?.problem.name ?? "" })}</p>
         </div>
         <p className="text-right text-[14px] font-bold text-brand">
           {saving === null ? <span className="text-muted">{t("bootcamp.plan.notEnough")}</span> : hours(saving)}

@@ -99,7 +99,7 @@ function EditForm({ label, submit, onSubmit, onCancel, disabled, danger, childre
       className="mt-3 flex flex-col gap-3 rounded-[12px] border border-line bg-surface p-3"
     >
       {children}
-      <div className="flex gap-2">
+      <div className="flex flex-wrap gap-2">
         <button type="submit" disabled={busy || disabled} className={danger ? dangerClass : primaryClass}>
           {submit}
         </button>

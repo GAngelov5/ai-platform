@@ -2,7 +2,7 @@
  * What the end-to-end server's scripted model answers to Bootcamp. It builds its answers from the
  * data it was sent, so they refer to things that exist. A first answer that says "the model is down"
  * makes the plan fail once and every reading of a stage fail. An answer with "somebody" gets a
- * follow-up question, one with "whiteboard", "courier" or "oven" a suggestion;
+ * follow-up question, one with "whiteboard", "courier", "oven" or "one long word" a suggestion;
  * notes get the drafts in bootcamp-replies.ts. Bulgarian data gets Bulgarian answers ("някой", "дъска").
  */
 import { ModelGatewayError, type GenerateRequest } from "@platform/ai";
@@ -70,6 +70,7 @@ function analysis({ answers, stage_questions }: Data) {
       ...having("courier").map((source) => ({ kind: "team", name: "Courier", source })),
       ...having("дъска").map((source) => ({ kind: "system", name: "Бяла дъска", source })),
       ...having("oven").map((source) => ({ kind: "entity", name: "Oven", source })),
+      ...having("one long word").map((source) => ({ kind: "system", name: "S".repeat(80), source })),
     ],
   };
 }

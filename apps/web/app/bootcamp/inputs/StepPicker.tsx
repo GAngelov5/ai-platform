@@ -13,7 +13,7 @@ interface StepProps {
   onGo: (position: string) => void;
 }
 
-const optionClass = "flex min-h-10 cursor-pointer items-center gap-2.5 rounded-[10px] border border-line bg-surface px-3 py-2 hover:border-line-strong has-checked:border-brand has-checked:bg-brand-soft";
+const optionClass = "flex wrap-anywhere min-h-10 cursor-pointer items-center gap-2.5 rounded-[10px] border border-line bg-surface px-3 py-2 hover:border-line-strong has-checked:border-brand has-checked:bg-brand-soft";
 
 function More({ text, onChange }: { text: string; onChange: (text: string) => void }) {
   const { t } = useT();
@@ -38,7 +38,7 @@ export function StepPicker({ question, steps, value, onChange, onGo }: InputProp
         <div role="radiogroup" aria-label={question.text[lang]} className="flex flex-col gap-1.5">
           {steps.map((s) => (
             <label key={s.id} className={optionClass}>
-              <input type="radio" name={question.id} checked={value.stepId === s.id} onChange={() => onChange({ ...value, stepId: s.id })} className="size-4 accent-brand" />
+              <input type="radio" name={question.id} checked={value.stepId === s.id} onChange={() => onChange({ ...value, stepId: s.id })} className="size-4 shrink-0 accent-brand" />
               {s.name}
             </label>
           ))}
@@ -61,7 +61,7 @@ export function StepsPicker({ question, steps, value, onChange, onGo }: InputPro
         <div role="group" aria-label={question.text[lang]} className="flex flex-col gap-1.5">
           {steps.map((s) => (
             <label key={s.id} className={optionClass}>
-              <input type="checkbox" checked={value.stepIds.includes(s.id)} onChange={() => toggle(s.id)} className="size-4 accent-brand" />
+              <input type="checkbox" checked={value.stepIds.includes(s.id)} onChange={() => toggle(s.id)} className="size-4 shrink-0 accent-brand" />
               {s.name}
             </label>
           ))}
@@ -84,7 +84,7 @@ export function ApprovalsInput({ question, steps, value, onChange, onGo }: Input
         return (
           <div key={s.id} className="flex flex-wrap items-center gap-2">
             <label className={`${optionClass} min-w-[220px] flex-1`}>
-              <input type="checkbox" checked={approval !== undefined} onChange={() => onChange({ approvals: approval === undefined ? [...value.approvals, { stepId: s.id, who: "" }] : others(s.id) })} className="size-4 accent-brand" />
+              <input type="checkbox" checked={approval !== undefined} onChange={() => onChange({ approvals: approval === undefined ? [...value.approvals, { stepId: s.id, who: "" }] : others(s.id) })} className="size-4 shrink-0 accent-brand" />
               {s.name}
             </label>
             {approval !== undefined && (

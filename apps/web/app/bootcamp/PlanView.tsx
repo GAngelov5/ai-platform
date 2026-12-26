@@ -11,7 +11,7 @@ import { usePlanText } from "./planText";
 import { useAdjustments, type Adjust } from "./useAdjustments";
 import type { Bootcamp } from "./useBootcamp";
 
-const linkClass = "cursor-pointer border-0 bg-transparent p-0 text-left text-brand underline underline-offset-2";
+const linkClass = "cursor-pointer border-0 bg-transparent p-0 text-left wrap-anywhere text-brand underline underline-offset-2";
 
 interface Links {
   onQuestion: (position: string) => void;
@@ -72,18 +72,18 @@ function Content({ plan, content, bootcamp, detail, onQuestion, onItem }: { plan
       <Section title={t("bootcamp.plan.goal")}>
         <div className="rounded-[14px] border border-line bg-surface p-4">
           {goal.text === "" && goal.measure === "" && goal.success === "" && <p className="text-muted">{t("bootcamp.plan.noGoal")}</p>}
-          {goal.text !== "" && <p className="text-[16px] font-semibold break-words">{goal.text}</p>}
+          {goal.text !== "" && <p className="text-[16px] font-semibold wrap-anywhere">{goal.text}</p>}
           {(goal.measure !== "" || goal.now !== "" || goal.target !== "") && (
             <dl className="m-0 mt-2 flex flex-wrap gap-x-8 gap-y-2">
               {(["measure", "now", "target"] as const).map((key) => (
                 <div key={key}>
                   <dt className="text-[12.5px] font-semibold text-muted">{t(`bootcamp.plan.goal.${key}`)}</dt>
-                  <dd className="m-0 font-bold break-words">{goal[key] === "" ? "—" : goal[key]}</dd>
+                  <dd className="m-0 font-bold wrap-anywhere">{goal[key] === "" ? "—" : goal[key]}</dd>
                 </div>
               ))}
             </dl>
           )}
-          {goal.success !== "" && <p className="mt-2 break-words text-ink-2">{t("bootcamp.plan.success", { text: goal.success })}</p>}
+          {goal.success !== "" && <p className="mt-2 wrap-anywhere text-ink-2">{t("bootcamp.plan.success", { text: goal.success })}</p>}
         </div>
       </Section>
 
@@ -100,7 +100,7 @@ function Content({ plan, content, bootcamp, detail, onQuestion, onItem }: { plan
           <ul aria-label={t("bootcamp.plan.insights")} className="m-0 flex list-none flex-col gap-2 p-0">
             {content.insights.map((i) => (
               <li key={i.id} className="rounded-[12px] border border-line bg-surface px-4 py-3">
-                <p className="break-words">{i.text}</p>
+                <p className="wrap-anywhere">{i.text}</p>
                 <p className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-[13px] text-muted">
                   {t("bootcamp.plan.from")}
                   {i.refs.map((ref) => (
@@ -157,7 +157,7 @@ function Content({ plan, content, bootcamp, detail, onQuestion, onItem }: { plan
                 <h3 className="font-bold">{t(`bootcamp.plan.${month}`)}</h3>
                 <ul className="m-0 mt-1.5 list-disc pl-5">
                   {outline[month].map((step) => (
-                    <li key={step} className="break-words">
+                    <li key={step} className="wrap-anywhere">
                       {step}
                     </li>
                   ))}
@@ -236,7 +236,7 @@ function ProblemRow({ calculated, adjustments, change, onQuestion }: { calculate
   return (
     <li aria-label={problem.name} className="flex flex-wrap items-start gap-x-4 gap-y-2 rounded-[12px] border border-line bg-surface px-4 py-3">
       <div className="min-w-0 flex-1 basis-[320px]">
-        <p className="font-bold break-words">
+        <p className="font-bold wrap-anywhere">
           {problem.name} {problem.rank !== null && <span className="text-[12.5px] font-semibold text-alert-ink">{t("bootcamp.plan.hurts", { n: problem.rank })}</span>}
         </p>
         <p className="text-[13.5px] text-muted">{sum()}</p>

@@ -1,7 +1,18 @@
 /** What the Bootcamp end-to-end tests share. */
-import type { Page } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
 import type { AnyAnswerValue, BootcampDetail, QuestionId } from "@platform/contracts";
 import { api, unique } from "./helpers";
+
+export const PHONE_WIDTHS = [320, 360, 375, 390, 412];
+
+/** Compares the page with the window at each phone width. All that don't fit are reported, not only the first. */
+export async function fits(page: Page, where: string) {
+  for (const width of PHONE_WIDTHS) {
+    await page.setViewportSize({ width, height: 844 });
+    const over = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    expect.soft(over, `${where} at ${width} px`).toBe(0);
+  }
+}
 
 /** The bootcamp as the API returns it. */
 export const detailOf = (page: Page, id: string) => api<BootcampDetail>(page, "GET", `/api/bootcamps/${id}`);

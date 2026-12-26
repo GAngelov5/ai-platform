@@ -73,7 +73,7 @@ export function PerThingInput({
         const items = of(thing.id);
         return (
           <details key={thing.id} open={i === 0 || undefined} className="rounded-[12px] border border-line px-3.5 py-2.5">
-            <summary className="cursor-pointer font-bold">
+            <summary className="cursor-pointer font-bold wrap-anywhere">
               {thing.name} <span className="font-normal text-muted">{items.length > 0 ? `· ${items.map((x) => x.name).join(", ")}` : ""}</span>
             </summary>
             <div className="pt-3">
