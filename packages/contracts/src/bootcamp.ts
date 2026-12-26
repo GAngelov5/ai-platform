@@ -4,6 +4,7 @@ import { BootcampAnswersSchema } from "./bootcamp-answers.js";
 import { BOOTCAMP_LANGUAGES, BootcampJobStatusSchema, BootcampPositionSchema, BootcampRevisionSchema, typedName } from "./bootcamp-base.js";
 import { BootcampMapSchema } from "./bootcamp-map.js";
 import { PlanViewSchema } from "./bootcamp-plan.js";
+import { PreparationViewSchema } from "./bootcamp-preparation.js";
 
 /** What the Bootcamp API takes and returns. */
 
@@ -42,5 +43,6 @@ export const BootcampDetailSchema = z.strictObject({
   plan: PlanViewSchema,
   /** What the model added at the end of each of the six stages. */
   reviews: z.array(StageReviewSchema),
+  preparation: PreparationViewSchema,
 });
 export type BootcampDetail = z.infer<typeof BootcampDetailSchema>;

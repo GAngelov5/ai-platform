@@ -253,14 +253,14 @@ Plan: `tasks/i-want-to-develop-a-bootcamp-module-in-t-163212/plan.md`. Spec: `sp
 
 ## Phase 6: Preparation and export
 
-- [ ] ### Task 17: Draft answers from notes in the API
+- [x] ### Task 17: Draft answers from notes in the API
 **Description:** `POST /:id/preparation` takes notes as plain text and drafts answers for stages 1–4 in the background.
 **Acceptance criteria:**
-- [ ] 50,000 Bulgarian characters are accepted. More are refused with a clear message.
-- [ ] Each draft has a quote that is in the notes, ignoring spacing. Others are dropped. No drafts are made for stages 5–6.
-- [ ] Drafts never replace an answer. Until confirmed they are "Suggested" on the map and "unconfirmed" in the plan (AC2).
+- [x] 50,000 Bulgarian characters are accepted. More are refused with a clear message.
+- [x] Each draft has a quote that is in the notes, ignoring spacing. Others are dropped. No drafts are made for stages 5–6.
+- [x] Drafts never replace an answer. Until confirmed they are "Suggested" on the map and "unconfirmed" in the plan (AC2).
 **Verification:**
-- [ ] Unit tests for quotes, stages and size. API tests for preparing while the interview is in progress, preparing again, and model failure.
+- [x] Unit tests for quotes, stages and size. API tests for preparing while the interview is in progress, preparing again, and model failure.
 **Dependencies:** 11, 15
 **Files:** `apps/api/src/bootcamp-analysis.ts`, `bootcamp.service.ts`, `bootcamp.controller.ts`, `bootcamp-map.ts`, `bootcamp-plan.ts`
 **Scope:** M

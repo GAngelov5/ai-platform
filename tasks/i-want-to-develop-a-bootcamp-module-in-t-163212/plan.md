@@ -103,7 +103,7 @@ Details, acceptance criteria and checks are in `todo.md`, next to this file.
 **Checkpoint E:** with the model off, the interview still reaches the end without lost answers.
 
 ### Phase 6: Preparation and export
-- [ ] Task 17: Draft answers from notes in the API
+- [x] Task 17: Draft answers from notes in the API
 - [ ] Task 18: Preparation screen, and drafts in the interview
 - [ ] Task 19: Markdown report and `bootcamp-map@1` export
 

@@ -11,6 +11,7 @@ import {
   type MapLink,
   type MapLinkKind,
   type MapMark,
+  type MapStatus,
 } from "@platform/contracts";
 import { sameName, type Suggestion } from "./bootcamp-analysis.js";
 import { blankItem, touches, withEdits } from "./bootcamp-map-edits.js";
@@ -44,10 +45,26 @@ const ENDS = {
 class MapBuilder {
   private readonly items = new Map<string, MapItem>();
   private readonly links: MapLink[] = [];
-  constructor(private readonly language: BootcampLanguage) {}
+  constructor(
+    private readonly language: BootcampLanguage,
+    /** The questions that only have a draft: what follows from them is "suggested". */
+    private readonly drafted: ReadonlySet<string>,
+  ) {}
+
+  isDraft(source: string): boolean {
+    return this.drafted.has(source);
+  }
+
+  private statusOf(source: string): MapStatus {
+    return this.drafted.has(source) ? "suggested" : "answered";
+  }
+
+  details(rows: readonly { id: string; name: string }[], source: string): MapDetail[] {
+    return rows.map((r) => ({ ...r, status: this.statusOf(source) }));
+  }
 
   add(kind: MapKind, id: string, name: string, source: string, extra: Partial<MapItem> = {}): void {
-    this.items.set(`${kind}:${id}`, { ...blankItem({ id: `${kind}:${id}`, kind, name, status: "answered", sources: [source] }), ...extra });
+    this.items.set(`${kind}:${id}`, { ...blankItem({ id: `${kind}:${id}`, kind, name, status: this.statusOf(source), sources: [source] }), ...extra });
   }
 
   /** Changes an item another answer refers to, and records that answer as a source; nothing when the item is gone. */
@@ -58,17 +75,19 @@ class MapBuilder {
     if (!item.sources.includes(source)) item.sources.push(source);
   }
 
+  /** Marks look like facts, so a draft makes none. */
   mark(kind: MapKind, id: string, source: string, mark: MapMark): void {
+    if (this.drafted.has(source)) return;
     this.enrich(kind, id, source, (item) => item.marks.push(mark));
   }
 
   link(kind: keyof typeof VERBS, from: string, to: string, source: string): void {
     const [fromMany, toMany] = ENDS[kind];
-    this.push({ id: `${kind}/${from}/${to}`, kind, from, to, verb: VERBS[kind][this.language], fromMany, toMany, status: "answered", sources: [source] });
+    this.push({ id: `${kind}/${from}/${to}`, kind, from, to, verb: VERBS[kind][this.language], fromMany, toMany, sources: [source] }, source);
   }
 
-  push(link: MapLink): void {
-    if (this.items.has(link.from) && this.items.has(link.to) && !this.links.some((l) => l.id === link.id)) this.links.push(link);
+  push(link: Omit<MapLink, "status">, source: string): void {
+    if (this.items.has(link.from) && this.items.has(link.to) && !this.links.some((l) => l.id === link.id)) this.links.push({ ...link, status: this.statusOf(source) });
   }
 
   /** Adds what the model found, marked "suggested", unless a person has written it down since. */
@@ -81,8 +100,6 @@ class MapBuilder {
     return { items: [...this.items.values()], links: this.links };
   }
 }
-
-const details = (rows: readonly { id: string; name: string }[]): MapDetail[] => rows.map((r) => ({ ...r, status: "answered" }));
 
 /** Questions 6 to 8: teams and tools. */
 function addPeople(map: MapBuilder, a: BootcampAnswers): void {
@@ -99,10 +116,10 @@ function addThings(map: MapBuilder, a: BootcampAnswers): void {
     if (r.systemId !== null) map.link("record", `entity:${r.thingId}`, `system:${r.systemId}`, "q11");
     if (r.teamId !== null) map.link("owner", `team:${r.teamId}`, `entity:${r.thingId}`, "q11");
   }
-  for (const r of answerTo(a.q12)?.fields ?? []) map.enrich("entity", r.thingId, "q12", (i) => i.fields.push(...details(r.fields)));
-  for (const r of answerTo(a.q13)?.stages ?? []) map.enrich("entity", r.thingId, "q13", (i) => i.stages.push(...details(r.stages)));
+  for (const r of answerTo(a.q12)?.fields ?? []) map.enrich("entity", r.thingId, "q12", (i) => i.fields.push(...map.details(r.fields, "q12")));
+  for (const r of answerTo(a.q13)?.stages ?? []) map.enrich("entity", r.thingId, "q13", (i) => i.stages.push(...map.details(r.stages, "q13")));
   for (const l of answerTo(a.q14)?.links ?? []) {
-    map.push({ id: `relation/${l.id}`, kind: "relation", from: `entity:${l.fromId}`, to: `entity:${l.toId}`, verb: l.verb, fromMany: l.fromMany, toMany: l.toMany, status: "answered", sources: ["q14"] });
+    map.push({ id: `relation/${l.id}`, kind: "relation", from: `entity:${l.fromId}`, to: `entity:${l.toId}`, verb: l.verb, fromMany: l.fromMany, toMany: l.toMany, sources: ["q14"] }, "q14");
   }
   for (const id of answerTo(a.q15)?.thingIds ?? []) map.mark("entity", id, "q15", "duplicates");
 }
@@ -122,7 +139,7 @@ function addWork(map: MapBuilder, a: BootcampAnswers): void {
   for (const id of answerTo(a.q18)?.stepIds ?? []) map.mark("step", id, "q18", "retyped");
   for (const { stepId, who } of answerTo(a.q19)?.approvals ?? []) {
     map.mark("step", stepId, "q19", "approval");
-    map.enrich("step", stepId, "q19", (i) => (i.approver = who));
+    if (!map.isDraft("q19")) map.enrich("step", stepId, "q19", (i) => (i.approver = who));
   }
 }
 
@@ -134,22 +151,24 @@ function addProblems(map: MapBuilder, a: BootcampAnswers): void {
 
 /** The finished map: items in the order of their kinds, with an entity's record system and team read from the links. */
 function complete(map: BootcampMap): BootcampMap {
+  const links = map.links.filter((l) => l.status !== "suggested");
   const items = MAP_KINDS.flatMap((kind) => map.items.filter((i) => i.kind === kind)).map((item): MapItem => {
     if (item.kind !== "entity") return item;
-    const systemId = map.links.find((l) => l.kind === "record" && l.from === item.id)?.to ?? null;
-    const teamId = map.links.find((l) => l.kind === "owner" && l.to === item.id)?.from ?? null;
+    const systemId = links.find((l) => l.kind === "record" && l.from === item.id)?.to ?? null;
+    const teamId = links.find((l) => l.kind === "owner" && l.to === item.id)?.from ?? null;
     return { ...item, systemId, teamId };
   });
   return { ...map, items };
 }
 
-export function buildMap(input: { answers: BootcampAnswers; language: BootcampLanguage; edits?: readonly MapEdit[]; suggestions?: readonly Suggestion[] }): BootcampMap {
-  const { edits = [], suggestions = [] } = input;
-  const map = new MapBuilder(input.language);
-  addPeople(map, input.answers);
-  addThings(map, input.answers);
-  addWork(map, input.answers);
-  addProblems(map, input.answers);
+export function buildMap(input: { answers: BootcampAnswers; language: BootcampLanguage; edits?: readonly MapEdit[]; suggestions?: readonly Suggestion[]; /** Answers nobody confirmed yet. */ drafts?: BootcampAnswers }): BootcampMap {
+  const { edits = [], suggestions = [], drafts = {} } = input;
+  const all: BootcampAnswers = { ...drafts, ...input.answers };
+  const map = new MapBuilder(input.language, new Set(Object.keys(drafts)));
+  addPeople(map, all);
+  addThings(map, all);
+  addWork(map, all);
+  addProblems(map, all);
   for (const s of suggestions) {
     const reviewed = edits.some((e) => touches(e, s.id));
     // Without the answer it came from, there is nothing left to check it against.

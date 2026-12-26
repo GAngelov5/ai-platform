@@ -37,6 +37,8 @@ export interface PlanInput {
   map: BootcampMap;
   language: BootcampLanguage;
   followUps?: readonly FollowUp[];
+  /** Drafts nobody confirmed; the plan only names their questions. */
+  drafts?: BootcampAnswers;
 }
 
 const ENOUGH = 3;
@@ -207,9 +209,9 @@ export function problemsOf({ answers, map }: Pick<PlanInput, "answers" | "map">)
     });
 }
 
-function unknownsOf(answers: BootcampAnswers, followUps: readonly FollowUp[]): PlanContent["unknowns"] {
+function unknownsOf({ answers, followUps = [], drafts = {} }: PlanInput): PlanContent["unknowns"] {
   const core = QUESTION_IDS.flatMap((source): PlanContent["unknowns"] => {
-    const reason = answers[source]?.state ?? "unanswered";
+    const reason = answers[source]?.state ?? (drafts[source] === undefined ? "unanswered" : "draft");
     return reason === "answered" ? [] : [{ source, reason }];
   });
   const extra = followUps.flatMap(({ id, question }): PlanContent["unknowns"] => {
@@ -228,7 +230,7 @@ const worth = (p: Written | undefined) => (p === undefined || p.improvements.len
 export async function writePlan(input: PlanInput & { model: ModelGateway }): Promise<PlanContent> {
   const { answers, language, followUps = [] } = input;
   const problems = problemsOf(input);
-  const base = { goal: goalOf(answers, language), problems, unknowns: unknownsOf(answers, followUps) };
+  const base = { goal: goalOf(answers, language), problems, unknowns: unknownsOf(input) };
   // Nothing to solve: the plan then says which questions to answer.
   if (problems.length === 0) return { ...base, insights: [], improvements: [], outline: { d30: [], d60: [], d90: [] }, short: true };
 

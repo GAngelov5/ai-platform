@@ -1,4 +1,4 @@
-import { answerTo, QUESTION_IDS, questionOf, type BootcampAnswers, type BootcampLanguage, type BootcampMap, type FollowUp, type MapItem, type QuestionId } from "@platform/contracts";
+import { answerTo, isQuestionId, QUESTION_IDS, questionOf, type BootcampAnswers, type BootcampLanguage, type BootcampMap, type FollowUp, type MapItem, type QuestionId } from "@platform/contracts";
 
 /**
  * What the model is told about a bootcamp. Anything on the map is described from the map, so a
@@ -47,6 +47,9 @@ export const answerIds = (item: MapItem) => [item.id, ...item.merged].map((id) =
 
 const checkedNames = (rows: MapItem["fields"]) => rows.filter((r) => r.status !== "suggested").map((r) => r.name);
 
+/** Without the questions that only have a draft. */
+const checkedSources = (sources: readonly string[], answers: BootcampAnswers) => sources.filter((s) => !isQuestionId(s) || answers[s]?.state === "answered");
+
 /** An item with only what is known about it. */
 function describeItem(item: MapItem, answers: BootcampAnswers) {
   // Its own answers first, then those of the items merged into it.
@@ -65,7 +68,7 @@ function describeItem(item: MapItem, answers: BootcampAnswers) {
     already_tried: causes?.tried ?? "",
   };
   const known = Object.entries(facts).filter(([, v]) => v !== null && v !== "" && (!Array.isArray(v) || v.length > 0));
-  return { id: item.id, kind: item.kind, name: item.name, sources: item.sources, ...Object.fromEntries(known) };
+  return { id: item.id, kind: item.kind, name: item.name, sources: checkedSources(item.sources, answers), ...Object.fromEntries(known) };
 }
 
 /** The checked part of the map, with connections as sentences. */
@@ -75,7 +78,7 @@ export function mapFacts(map: BootcampMap, answers: BootcampAnswers) {
   const connections = map.links.flatMap((l) => {
     const from = name.get(l.from);
     const to = name.get(l.to);
-    return l.status === "suggested" || from === undefined || to === undefined ? [] : [{ connection: `${from} ${l.verb} ${to}`, sources: l.sources }];
+    return l.status === "suggested" || from === undefined || to === undefined ? [] : [{ connection: `${from} ${l.verb} ${to}`, sources: checkedSources(l.sources, answers) }];
   });
   return { items: items.map((i) => describeItem(i, answers)), connections };
 }

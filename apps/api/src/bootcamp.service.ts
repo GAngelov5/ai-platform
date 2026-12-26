@@ -4,14 +4,18 @@ import {
   BOOTCAMP_STAGES,
   BootcampAnswersSchema,
   BootcampPositionSchema,
+  cleanText,
   EMPTY_ADJUSTMENTS,
   isEmptyAnswer,
   isQuestionId,
+  MAX_NOTES,
+  QUESTION_IDS,
   withAnswer,
   type AdjustPlanRequest,
   type AnyAnswerValue,
   type BootcampAnswers,
   type BootcampDetail,
+  type BootcampNotes,
   type BootcampStage,
   type BootcampView,
   type CreateBootcampRequest,
@@ -22,16 +26,17 @@ import {
 import type { BootcampPatch, BootcampRow, Repositories } from "@platform/database";
 import { NotFoundOrForbiddenError, type TrustedContext } from "@platform/security";
 import { analyseStage, type Analysis } from "./bootcamp-analysis.js";
+import { draftFromNotes, type Draft } from "./bootcamp-drafts.js";
 import { fits, MAX_MAP_EDITS, MAX_MAP_ITEMS, MAX_MAP_LINKS, withEdit } from "./bootcamp-map-edits.js";
 import { BootcampModelError } from "./bootcamp-model.js";
 import { writePlan } from "./bootcamp-plan.js";
-import { answersOf, basisOf, editsOf, followUpsOf, jobNow, mapOf, planOf, reviewed, reviewOf, reviewsOf, stageBasis, withAnalysis, withReview, type StoredPlan, type StoredReview } from "./bootcamp-state.js";
+import { answersOf, basisOf, draftsOf, editsOf, followUpsOf, jobNow, mapOf, planOf, preparationOf, reviewed, reviewOf, reviewsOf, stageBasis, withAnalysis, withReview, type StoredPlan, type StoredReview } from "./bootcamp-state.js";
 import type { Logger } from "./logger.js";
 
 /** A refusal to show the person, in plain words; it never repeats what they typed. */
 export class BootcampError extends Error {
   constructor(
-    readonly code: "conflict" | "empty_answer" | "not_finished" | "no_plan" | "bad_edit" | "map_full",
+    readonly code: "conflict" | "empty_answer" | "not_finished" | "no_plan" | "bad_edit" | "map_full" | "notes_empty" | "notes_too_long",
     message: string,
   ) {
     super(message);
@@ -39,6 +44,7 @@ export class BootcampError extends Error {
   }
 }
 
+export const notesTooLong = () => new BootcampError("notes_too_long", `The notes are longer than ${MAX_NOTES.toLocaleString("en")} characters. Shorten them and try again.`);
 const conflict = () => new BootcampError("conflict", "This bootcamp was changed in another window. Load the newer version and try again.");
 
 /** The answers with one of them replaced; "not found" for a question this bootcamp doesn't have. */
@@ -102,7 +108,14 @@ export class BootcampService {
       const review = jobNow(stored, this.staleMs);
       return { stage: review.stage, status: review.status, error: review.error, followUps: review.followUps, suggested: review.suggestions.map((s) => s.id) };
     });
-    return { bootcamp: this.toView(r), answers: answersOf(r), map: mapOf(r), plan, reviews };
+    return { bootcamp: this.toView(r), answers: answersOf(r), map: mapOf(r), plan, reviews, preparation: this.toPreparation(r) };
+  }
+
+  private toPreparation(r: BootcampRow): BootcampDetail["preparation"] {
+    const { status, error, notes, drafts: stored } = jobNow(preparationOf(r), this.staleMs);
+    const drafts = draftsOf(r);
+    const quotes = Object.fromEntries(stored.flatMap((d) => (drafts[d.question] === undefined ? [] : [[d.question, d.quote]])));
+    return { status, error, hasNotes: notes !== "", drafts, quotes };
   }
 
   /** Changes the owner's bootcamp under a lock; "not found" for anyone else. */
@@ -180,6 +193,54 @@ export class BootcampService {
       return { map: { edits } };
     });
     return this.toDetail(row);
+  }
+
+  // ---- Preparation ---------------------------------------------------------------------------
+
+  /** Keeps the notes and drafts answers from them. Notes sent while that is going on replace the ones before. */
+  async prepare(ctx: TrustedContext, id: string, pasted: string): Promise<BootcampDetail> {
+    const notes = cleanText(pasted).trim();
+    if (notes === "") throw new BootcampError("notes_empty", "Paste some notes first.");
+    if (notes.length > MAX_NOTES) throw notesTooLong();
+    const row = await this.change(ctx, id, (current) => ({ preparation: this.claimed({ ...preparationOf(current), notes }) }));
+    this.runPreparation(ctx, row);
+    return this.toDetail(row);
+  }
+
+  async notes(ctx: TrustedContext, id: string): Promise<BootcampNotes> {
+    const row = await this.deps.repos.bootcamps.getForOwner(ctx.customerId, ctx.principalId, id);
+    if (row === undefined) throw new NotFoundOrForbiddenError();
+    return { notes: preparationOf(row).notes };
+  }
+
+  /** Throws one draft away; the question is then open. */
+  async clearDraft(ctx: TrustedContext, id: string, questionId: string): Promise<BootcampDetail> {
+    if (!QUESTION_IDS.some((q) => q === questionId)) throw new NotFoundOrForbiddenError();
+    const row = await this.change(ctx, id, (current) => {
+      const preparation = preparationOf(current);
+      return { preparation: { ...preparation, drafts: preparation.drafts.filter((d) => d.question !== questionId) } };
+    });
+    return this.toDetail(row);
+  }
+
+  private runPreparation(ctx: TrustedContext, claim: BootcampRow): void {
+    const { startedAt, status, notes } = preparationOf(claim);
+    if (status !== "pending") return;
+    this.run(ctx, "bootcamp.notes.drafted", claim.id, async () => {
+      let drafts: Draft[] | undefined;
+      let failure: BootcampModelError | undefined;
+      try {
+        drafts = await draftFromNotes({ model: this.deps.model, notes, answers: answersOf(claim), language: claim.language });
+      } catch (error) {
+        failure = error instanceof BootcampModelError ? error : new BootcampModelError("unavailable");
+      }
+      await this.finish(ctx, claim.id, (row) => {
+        const preparation = preparationOf(row);
+        if (preparation.status !== "pending" || preparation.startedAt !== startedAt) return undefined;
+        return { preparation: drafts === undefined ? { ...preparation, status: "failed", error: failure?.code ?? "unavailable" } : { ...preparation, status: "ready", drafts } };
+      });
+      return failure?.code;
+    });
   }
 
   // ---- The end of a stage ---------------------------------------------------------------------
@@ -286,7 +347,7 @@ export class BootcampService {
       let result: Partial<StoredPlan>;
       let failure: BootcampModelError | undefined;
       try {
-        const content = await writePlan({ model: this.deps.model, answers, map: mapOf(claim), language: claim.language, followUps: followUpsOf(claim) });
+        const content = await writePlan({ model: this.deps.model, answers, map: mapOf(claim), language: claim.language, followUps: followUpsOf(claim), drafts: draftsOf(claim) });
         result = { status: "ready", content, basis: basisOf(claim), adjustments: EMPTY_ADJUSTMENTS, writtenAt: new Date().toISOString() };
       } catch (error) {
         failure = error instanceof BootcampModelError ? error : new BootcampModelError("unavailable");

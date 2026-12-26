@@ -23,6 +23,7 @@ import type { BootcampRow } from "@platform/database";
 import { canonicalHash } from "@platform/security";
 import { z } from "zod";
 import { questionsOf, sameName, type Analysis } from "./bootcamp-analysis.js";
+import { draftAnswers, DraftSchema } from "./bootcamp-drafts.js";
 import { touches } from "./bootcamp-map-edits.js";
 import { buildMap } from "./bootcamp-map.js";
 
@@ -56,6 +57,12 @@ export const planOf = (row: BootcampRow): StoredPlan => (row.plan === null ? NO_
 
 const EditsSchema = z.object({ edits: z.array(MapEditSchema) });
 export const editsOf = (row: BootcampRow): MapEdit[] => (row.map === null ? [] : EditsSchema.parse(row.map).edits);
+
+const StoredPreparationSchema = z.object({ ...Job, notes: z.string(), drafts: z.array(DraftSchema) });
+export type StoredPreparation = z.infer<typeof StoredPreparationSchema>;
+export const preparationOf = (row: BootcampRow): StoredPreparation => (row.preparation === null ? { status: "none", error: null, startedAt: null, notes: "", drafts: [] } : StoredPreparationSchema.parse(row.preparation));
+/** The drafts of the questions that have no answer yet. */
+export const draftsOf = (row: BootcampRow): BootcampAnswers => draftAnswers(preparationOf(row).drafts, answersOf(row));
 
 const StoredReviewSchema = z.object({
   ...Job,
@@ -106,7 +113,7 @@ export function withAnalysis(row: BootcampRow, review: StoredReview, found: Anal
 }
 
 /** The map as it is now. */
-export const mapOf = (row: BootcampRow): BootcampMap => buildMap({ answers: answersOf(row), language: row.language, edits: editsOf(row), suggestions: reviewsOf(row).flatMap((r) => r.suggestions) });
+export const mapOf = (row: BootcampRow): BootcampMap => buildMap({ answers: answersOf(row), language: row.language, edits: editsOf(row), suggestions: reviewsOf(row).flatMap((r) => r.suggestions), drafts: draftsOf(row) });
 
 /** Everything a plan is written from. Where the person is, the name and the estimates don't count. */
 export const basisOf = (row: BootcampRow): string => canonicalHash({ answers: answersOf(row), edits: editsOf(row) });
