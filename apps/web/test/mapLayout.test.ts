@@ -20,6 +20,7 @@ const item = (kind: MapKind, id: string): MapItem => ({
   figures: null,
   marks: [],
   approver: "",
+  merged: [],
 });
 const link = (from: string, to: string): MapLink => ({ id: `${from}/${to}`, kind: "relation", from, to, verb: "has", fromMany: false, toMany: true, status: "answered", sources: [] });
 

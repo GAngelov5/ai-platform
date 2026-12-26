@@ -191,14 +191,14 @@ Plan: `tasks/i-want-to-develop-a-bootcamp-module-in-t-163212/plan.md`. Spec: `sp
 
 ## Phase 4: Map editing
 
-- [ ] ### Task 13: Map edits in the API
+- [x] ### Task 13: Map edits in the API
 **Description:** `PUT /:id/map` takes one edit: add, rename, merge, connect, disconnect, delete or confirm. `buildMap()` applies the stored edits.
 **Acceptance criteria:**
-- [ ] Each edit works and is still there after the related answer changes.
-- [ ] Merging combines fields, stages, links and sources, and leaves no duplicate or self-link.
-- [ ] Edits to unknown items are refused, an old revision gets 409, and the size of the map is limited.
+- [x] Each edit works and is still there after the related answer changes.
+- [x] Merging combines fields, stages, links and sources, and leaves no duplicate or self-link.
+- [x] Edits to unknown items are refused, an old revision gets 409, and the size of the map is limited.
 **Verification:**
-- [ ] Unit tests for each edit and for edit-then-change-answer. API tests for refusal and 409.
+- [x] Unit tests for each edit and for edit-then-change-answer. API tests for refusal and 409.
 **Dependencies:** 5
 **Files:** `apps/api/src/bootcamp-map.ts`, `bootcamp.service.ts`, `bootcamp.controller.ts`, `packages/contracts/src/bootcamp.ts`
 **Scope:** M

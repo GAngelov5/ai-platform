@@ -91,7 +91,7 @@ Details, acceptance criteria and checks are in `todo.md`, next to this file.
 **Checkpoint C:** the plan starts by itself after question 27. **Human review of one EN and one БГ plan from a real model before Phase 4.**
 
 ### Phase 4: Map editing
-- [ ] Task 13: Map edits in the API
+- [x] Task 13: Map edits in the API
 - [ ] Task 14: Map editing on screen
 
 **Checkpoint D:** the map can be edited with the keyboard alone, and edits survive changed answers.

@@ -43,13 +43,17 @@ const MARKS = {
   duplicates: "has duplicates or several names",
 } as const satisfies Record<MapItem["marks"][number], string>;
 
+/** The ids an item's answers use: its own, and those of the items merged into it. */
+export const answerIds = (item: MapItem) => [item.id, ...item.merged].map((id) => id.slice(id.indexOf(":") + 1));
+
 const checkedNames = (rows: MapItem["fields"]) => rows.filter((r) => r.status !== "suggested").map((r) => r.name);
 
 /** An item with only what is known about it. */
 function describeItem(item: MapItem, answers: BootcampAnswers) {
-  const own = item.id.split(":")[1];
-  const effects = answerTo(answers.q22)?.effects.find((e) => e.problemId === own);
-  const causes = answerTo(answers.q23)?.causes.find((c) => c.problemId === own);
+  // Its own answers first, then those of the items merged into it.
+  const own = answerIds(item);
+  const effects = own.flatMap((id) => answerTo(answers.q22)?.effects.find((e) => e.problemId === id) ?? [])[0];
+  const causes = own.flatMap((id) => answerTo(answers.q23)?.causes.find((c) => c.problemId === id) ?? [])[0];
   const facts = {
     people: item.people,
     written_down: checkedNames(item.fields),

@@ -5,12 +5,14 @@ import {
   type BootcampLanguage,
   type BootcampMap,
   type MapDetail,
+  type MapEdit,
   type MapItem,
   type MapKind,
   type MapLink,
   type MapLinkKind,
   type MapMark,
 } from "@platform/contracts";
+import { blankItem, withEdits } from "./bootcamp-map-edits.js";
 
 /**
  * The business map, calculated from the answers every time. Things keep the id they got when they
@@ -38,15 +40,13 @@ const ENDS = {
   next: [false, false],
 } as const satisfies Record<keyof typeof VERBS, readonly [fromMany: boolean, toMany: boolean]>;
 
-const blank = { fields: [], stages: [], systemId: null, teamId: null, people: null, description: "", figures: null, marks: [], approver: "" };
-
 class MapBuilder {
   private readonly items = new Map<string, MapItem>();
   private readonly links: MapLink[] = [];
   constructor(private readonly language: BootcampLanguage) {}
 
   add(kind: MapKind, id: string, name: string, source: string, extra: Partial<MapItem> = {}): void {
-    this.items.set(`${kind}:${id}`, { ...structuredClone(blank), id: `${kind}:${id}`, kind, name, status: "answered", sources: [source], ...extra });
+    this.items.set(`${kind}:${id}`, { ...blankItem({ id: `${kind}:${id}`, kind, name, status: "answered", sources: [source] }), ...extra });
   }
 
   /** Changes an item another answer refers to, and records that answer as a source; nothing when the item is gone. */
@@ -71,8 +71,7 @@ class MapBuilder {
   }
 
   build(): BootcampMap {
-    const items = MAP_KINDS.flatMap((kind) => [...this.items.values()].filter((i) => i.kind === kind));
-    return { items, links: this.links };
+    return { items: [...this.items.values()], links: this.links };
   }
 }
 
@@ -126,9 +125,9 @@ function addProblems(map: MapBuilder, a: BootcampAnswers): void {
   for (const { problemId, ...figures } of answerTo(a.q21)?.figures ?? []) map.enrich("problem", problemId, "q21", (i) => (i.figures = figures));
 }
 
-/** An entity's record system and team are read from the finished map's links. */
-function withRecordKeepers(map: BootcampMap): BootcampMap {
-  const items = map.items.map((item): MapItem => {
+/** The finished map: items in the order of their kinds, with an entity's record system and team read from the links. */
+function complete(map: BootcampMap): BootcampMap {
+  const items = MAP_KINDS.flatMap((kind) => map.items.filter((i) => i.kind === kind)).map((item): MapItem => {
     if (item.kind !== "entity") return item;
     const systemId = map.links.find((l) => l.kind === "record" && l.from === item.id)?.to ?? null;
     const teamId = map.links.find((l) => l.kind === "owner" && l.to === item.id)?.from ?? null;
@@ -137,11 +136,11 @@ function withRecordKeepers(map: BootcampMap): BootcampMap {
   return { ...map, items };
 }
 
-export function buildMap(input: { answers: BootcampAnswers; language: BootcampLanguage }): BootcampMap {
+export function buildMap(input: { answers: BootcampAnswers; language: BootcampLanguage; edits?: readonly MapEdit[] }): BootcampMap {
   const map = new MapBuilder(input.language);
   addPeople(map, input.answers);
   addThings(map, input.answers);
   addWork(map, input.answers);
   addProblems(map, input.answers);
-  return withRecordKeepers(map.build());
+  return complete(withEdits(map.build(), input.edits ?? []));
 }

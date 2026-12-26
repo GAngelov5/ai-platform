@@ -1,5 +1,6 @@
 import { z } from "zod";
-import { ProblemFiguresSchema } from "./bootcamp-answers.js";
+import { PartIdSchema, ProblemFiguresSchema } from "./bootcamp-answers.js";
+import { BootcampRevisionSchema, typedName } from "./bootcamp-base.js";
 
 /**
  * The business map: things the business works with (entities), teams, systems, process steps and
@@ -46,6 +47,8 @@ export const MapItemSchema = z.strictObject({
   marks: z.array(z.enum(MAP_MARKS)),
   /** Steps: whose approval is needed. */
   approver: z.string(),
+  /** The items a person merged into this one. */
+  merged: z.array(MapItemIdSchema),
 });
 export type MapItem = z.infer<typeof MapItemSchema>;
 
@@ -73,3 +76,21 @@ export type MapLink = z.infer<typeof MapLinkSchema>;
 
 export const BootcampMapSchema = z.strictObject({ items: z.array(MapItemSchema), links: z.array(MapLinkSchema) });
 export type BootcampMap = z.infer<typeof BootcampMapSchema>;
+
+const LinkIdSchema = z.string().max(100);
+/** One edit of the map. New items and connections get their id where they are typed. */
+export const MapEditSchema = z.discriminatedUnion("op", [
+  z.strictObject({ op: z.literal("add"), kind: z.enum(MAP_KINDS), id: PartIdSchema, name: typedName(120) }),
+  z.strictObject({ op: z.literal("rename"), id: MapItemIdSchema, name: typedName(120) }),
+  /** `id` becomes part of `into`; both are of the same kind. */
+  z.strictObject({ op: z.literal("merge"), id: MapItemIdSchema, into: MapItemIdSchema }),
+  z.strictObject({ op: z.literal("delete"), id: MapItemIdSchema }),
+  z.strictObject({ op: z.literal("connect"), id: PartIdSchema, from: MapItemIdSchema, to: MapItemIdSchema, verb: typedName(60), fromMany: z.boolean(), toMany: z.boolean() }),
+  z.strictObject({ op: z.literal("disconnect"), id: LinkIdSchema }),
+  /** A person agrees with an item or a connection. */
+  z.strictObject({ op: z.literal("confirm"), id: LinkIdSchema }),
+]);
+export type MapEdit = z.infer<typeof MapEditSchema>;
+
+export const EditMapRequestSchema = z.strictObject({ revision: BootcampRevisionSchema, edit: MapEditSchema });
+export type EditMapRequest = z.infer<typeof EditMapRequestSchema>;

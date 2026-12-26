@@ -9,23 +9,26 @@ import {
   type AdjustPlanRequest,
   type AnyAnswerValue,
   type BootcampDetail,
+  type BootcampMap,
   type BootcampView,
   type CreateBootcampRequest,
+  type EditMapRequest,
   type SaveAnswerRequest,
   type UpdateBootcampRequest,
 } from "@platform/contracts";
 import type { BootcampPatch, BootcampRow, Repositories } from "@platform/database";
 import { NotFoundOrForbiddenError, type TrustedContext } from "@platform/security";
+import { fits, MAX_MAP_EDITS, MAX_MAP_ITEMS, MAX_MAP_LINKS, withEdit } from "./bootcamp-map-edits.js";
 import { buildMap } from "./bootcamp-map.js";
 import { BootcampModelError } from "./bootcamp-model.js";
 import { writePlan } from "./bootcamp-plan.js";
-import { answersOf, basisOf, jobNow, planOf, type StoredPlan } from "./bootcamp-state.js";
+import { answersOf, basisOf, editsOf, jobNow, planOf, type StoredPlan } from "./bootcamp-state.js";
 import type { Logger } from "./logger.js";
 
 /** A refusal to show the person, in plain words; it never repeats what they typed. */
 export class BootcampError extends Error {
   constructor(
-    readonly code: "conflict" | "empty_answer" | "not_finished" | "no_plan",
+    readonly code: "conflict" | "empty_answer" | "not_finished" | "no_plan" | "bad_edit" | "map_full",
     message: string,
   ) {
     super(message);
@@ -34,6 +37,9 @@ export class BootcampError extends Error {
 }
 
 const conflict = () => new BootcampError("conflict", "This bootcamp was changed in another window. Load the newer version and try again.");
+
+/** The map of a bootcamp as it is stored. */
+const mapOf = (row: BootcampRow): BootcampMap => buildMap({ answers: answersOf(row), language: row.language, edits: editsOf(row) });
 
 /**
  * Bootcamp: the interview about a client's business, the map calculated from its answers and the
@@ -73,10 +79,9 @@ export class BootcampService {
   }
 
   private toDetail(r: BootcampRow): BootcampDetail {
-    const answers = answersOf(r);
     const { status, error, content, adjustments, basis, writtenAt } = jobNow(planOf(r), this.staleMs);
-    const plan = { status, error, content, adjustments, writtenAt, outdated: content !== null && basis !== basisOf(answers) };
-    return { bootcamp: this.toView(r), answers, map: buildMap({ answers, language: r.language }), plan };
+    const plan = { status, error, content, adjustments, writtenAt, outdated: content !== null && basis !== basisOf(r) };
+    return { bootcamp: this.toView(r), answers: answersOf(r), map: mapOf(r), plan };
   }
 
   /** Changes the owner's bootcamp under a lock; "not found" for anyone else. */
@@ -142,6 +147,19 @@ export class BootcampService {
     return this.toDetail(row);
   }
 
+  /** One edit of the map, checked against the map as it is now. */
+  async editMap(ctx: TrustedContext, id: string, { revision, edit }: EditMapRequest): Promise<BootcampDetail> {
+    const row = await this.save(ctx, id, revision, (current) => {
+      const map = mapOf(current);
+      if (!fits(map, edit)) throw new BootcampError("bad_edit", "This item isn't on the map any more, or can't be changed this way.");
+      const edits = withEdit(editsOf(current), edit);
+      const full = (edit.op === "add" && map.items.length >= MAX_MAP_ITEMS) || (edit.op === "connect" && map.links.length >= MAX_MAP_LINKS) || edits.length > MAX_MAP_EDITS;
+      if (full) throw new BootcampError("map_full", "The map is full. Delete something first.");
+      return { map: { edits } };
+    });
+    return this.toDetail(row);
+  }
+
   // ---- The plan ------------------------------------------------------------------------------
 
   /** A job that starts now; with the development model it fails at once, without being asked. */
@@ -182,8 +200,8 @@ export class BootcampService {
       let result: Partial<StoredPlan>;
       let failure: BootcampModelError | undefined;
       try {
-        const content = await writePlan({ model: this.deps.model, answers, map: buildMap({ answers, language: claim.language }), language: claim.language });
-        result = { status: "ready", content, basis: basisOf(answers), adjustments: EMPTY_ADJUSTMENTS, writtenAt: new Date().toISOString() };
+        const content = await writePlan({ model: this.deps.model, answers, map: mapOf(claim), language: claim.language });
+        result = { status: "ready", content, basis: basisOf(claim), adjustments: EMPTY_ADJUSTMENTS, writtenAt: new Date().toISOString() };
       } catch (error) {
         failure = error instanceof BootcampModelError ? error : new BootcampModelError("unavailable");
         result = { status: "failed", error: failure.code };

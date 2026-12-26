@@ -21,7 +21,7 @@ import {
 } from "@platform/contracts";
 import { z } from "zod";
 import { hasInventedAmount, knownAmounts, longestDays, withoutInventedAmounts, withoutSentences, type KnownAmounts } from "./bootcamp-amounts.js";
-import { answerTexts, mapFacts } from "./bootcamp-describe.js";
+import { answerIds, answerTexts, mapFacts } from "./bootcamp-describe.js";
 import { askForJson, BootcampModelError, commonRules, modelList, modelNumber, modelText } from "./bootcamp-model.js";
 
 /**
@@ -196,8 +196,10 @@ export function problemsOf({ answers, map }: Pick<PlanInput, "answers" | "map">)
   const ranked = answerTo(answers.q24)?.problemIds ?? [];
   return map.items
     .filter((i) => i.kind === "problem" && i.status !== "suggested")
-    .map(({ id, name, description, figures }) => {
-      const rank = ranked.indexOf(id.replace("problem:", ""));
+    .map((item) => {
+      const own = answerIds(item);
+      const rank = ranked.findIndex((id) => own.includes(id));
+      const { id, name, description, figures } = item;
       return { id, name, description, figures, rank: rank < 0 ? null : rank + 1 };
     });
 }
