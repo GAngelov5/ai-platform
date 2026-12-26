@@ -84,7 +84,7 @@ Details, acceptance criteria and checks are in `todo.md`, next to this file.
 
 ### Phase 3: Plan
 - [x] Task 9: Impact and RICE rules
-- [ ] Task 10: Plan writer: prompt, parsing and checks
+- [x] Task 10: Plan writer: prompt, parsing and checks
 - [ ] Task 11: Start, store, retry and adjust the plan
 - [ ] Task 12: Plan page
 

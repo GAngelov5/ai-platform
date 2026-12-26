@@ -59,7 +59,8 @@ export const UNKNOWN_REASONS = ["skipped", "unknown", "unanswered", "draft"] as 
 export type UnknownReason = (typeof UNKNOWN_REASONS)[number];
 
 export const PlanContentSchema = z.strictObject({
-  goal: z.strictObject({ text: z.string(), measure: z.string(), now: z.string(), target: z.string() }),
+  /** `success` is question 27: what would be different, in the person's own words. */
+  goal: z.strictObject({ text: z.string(), measure: z.string(), now: z.string(), target: z.string(), success: z.string() }),
   insights: z.array(PlanInsightSchema),
   problems: z.array(PlanProblemSchema),
   improvements: z.array(PlanImprovementSchema),

@@ -146,15 +146,15 @@ Plan: `tasks/i-want-to-develop-a-bootcamp-module-in-t-163212/plan.md`. Spec: `sp
 **Files:** `packages/contracts/src/bootcamp-impact.ts`, `packages/contracts/test/bootcamp-impact.test.ts` (new), `index.ts`
 **Scope:** S
 
-- [ ] ### Task 10: Plan writer (riskiest task)
+- [x] ### Task 10: Plan writer (riskiest task)
 **Description:** The prompt, parsing and checks that turn answers and map into insights, improvements, a 30/60/90-day outline and a list of unknowns. A small script runs it on the made-up companies with the configured model.
 **Acceptance criteria:**
-- [ ] The result has every part of AC8 in the bootcamp's language. Insights and improvements that refer to something that doesn't exist are dropped. First tests are at most 14 days.
-- [ ] Amounts of hours, money or percent that aren't in the answers are removed from model text, in EN and БГ.
-- [ ] The rules for a plan that is too small, and for no problems, work as described in the plan. Answers are passed as data in a delimited block, and instructions inside an answer don't change the output format.
+- [x] The result has every part of AC8 in the bootcamp's language. Insights and improvements that refer to something that doesn't exist are dropped. First tests are at most 14 days.
+- [x] Amounts of hours, money or percent that aren't in the answers are removed from model text, in EN and БГ.
+- [x] The rules for a plan that is too small, and for no problems, work as described in the plan. Answers are passed as data in a delimited block, and instructions inside an answer don't change the output format.
 **Verification:**
-- [ ] Unit tests with malformed, oversized, wrongly referenced and number-inventing model output.
-- [ ] Run the script on both companies with a real model. Save the output under `.harness/` (not committed) for Checkpoint C.
+- [x] Unit tests with malformed, oversized, wrongly referenced and number-inventing model output.
+- [ ] (Not done: no real model was available in this run; the script was only checked against a local stub.) Run the script on both companies with a real model. Save the output under `.harness/` (not committed) for Checkpoint C.
 **Dependencies:** 5, 9
 **Files:** `apps/api/src/bootcamp-plan.ts` (new, separate from `bootcamp-analysis.ts` to keep both readable), `scripts/bootcamp-quality.mjs` (new), `packages/contracts/src/bootcamp.ts`
 **Scope:** M
