@@ -11,6 +11,8 @@ import type { QuestionId } from "./bootcamp-questions.js";
 
 export const MAX_THINGS_IN_DETAIL = 8;
 export const MAX_PROBLEMS = 7;
+/** Figures are also given for problems added on the map, which holds up to 300 items. */
+export const MAX_FIGURES = 300;
 export const MAX_RANKED_PROBLEMS = 3;
 /** Fields (or stages) of all things together. */
 export const MAX_DETAILS = 150;
@@ -90,7 +92,7 @@ const VALUES = {
   q21: z.strictObject({
     figures: z
       .array(ProblemFiguresSchema.extend({ problemId: PartIdSchema }))
-      .max(MAX_PROBLEMS)
+      .max(MAX_FIGURES)
       .transform((rows) => rows.filter((r) => r.times !== null || r.minutes !== null || r.people !== null)),
   }),
   q22: z.strictObject({

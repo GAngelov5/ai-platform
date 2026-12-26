@@ -1,9 +1,11 @@
 "use client";
 
-import { useState, type KeyboardEvent } from "react";
+import { useId, useState, type KeyboardEvent } from "react";
 import type { AnswerValue, BootcampQuestion } from "@platform/contracts";
 import { useT } from "@platform/ui";
 import { buttonClass, inputClass, textareaClass } from "../../meetings/ui";
+import { usePlanText } from "../planText";
+import { readNumber } from "./typedNumber";
 
 /** Every input shows a value and reports the whole changed value; saving is the form's job. */
 export interface InputProps<V> {
@@ -21,22 +23,43 @@ export const onEnter = (action: () => void) => (e: KeyboardEvent) => {
   action();
 };
 
-/** A number as people type it (a decimal comma too); null when the field is empty or isn't a number. */
-export const parseNumber = (raw: string): number | null => {
-  const text = raw.trim().replace(",", ".");
-  const n = Number(text);
-  return text === "" || !Number.isFinite(n) || n < 0 ? null : n;
-};
-
-/** A number that may stay empty, which means "not known" and isn't the same as 0. */
+/**
+ * A number that may stay empty, which means "not known" and isn't the same as 0. It says so when
+ * what was typed isn't a number, or counts as another number than it may look like.
+ */
 export function NumberInput({ value, onChange, label, max, whole, className = "" }: { value: number | null; onChange: (n: number | null) => void; label: string; max: number; whole?: boolean; className?: string }) {
-  const [raw, setRaw] = useState(value === null ? "" : String(value));
+  const { t, n } = usePlanText();
+  const noteId = useId();
+  const [initial] = useState(value === null ? "" : String(value));
+  /** What was typed here; undefined until then. */
+  const [typed, setTyped] = useState<string>();
+  const counted = (read: number) => Math.min(max, whole ? Math.round(read) : read);
   const change = (text: string) => {
-    setRaw(text);
-    const n = parseNumber(text);
-    onChange(n === null ? null : Math.min(max, whole ? Math.round(n) : n));
+    setTyped(text);
+    const read = readNumber(text).value;
+    onChange(read === null ? null : counted(read));
   };
-  return <input inputMode="decimal" aria-label={label} value={raw} onChange={(e) => change(e.target.value)} className={`${inputClass} ${className}`} />;
+  const read = readNumber(typed ?? "");
+  let note = read.invalid ? t("bootcamp.number.invalid") : "";
+  if (read.value !== null && (read.unclear || counted(read.value) !== read.value)) note = t("bootcamp.number.countedAs", { n: n(counted(read.value)) });
+  return (
+    <>
+      <input
+        inputMode="decimal"
+        aria-label={label}
+        aria-invalid={read.invalid}
+        aria-describedby={note === "" ? undefined : noteId}
+        value={typed ?? initial}
+        onChange={(e) => change(e.target.value)}
+        className={`${inputClass} ${className}`}
+      />
+      {note !== "" && (
+        <span id={noteId} className={`max-w-[220px] text-[12.5px] ${read.invalid ? "text-alert-ink" : "text-ink-2"}`}>
+          {note}
+        </span>
+      )}
+    </>
+  );
 }
 
 export function TextInput({ value, onChange, labelledBy }: InputProps<AnswerValue<"q1">> & { labelledBy: string }) {

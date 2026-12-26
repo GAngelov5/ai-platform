@@ -72,7 +72,8 @@ The full requirements are in
 | Saving | hours lost × reduction range. All improvements of one problem together never count for more than its hours |
 | Score (RICE) | reach in a quarter (3 months) × impact × confidence ÷ effort in person-weeks |
 | Caps | a reduction is at most 80%; confidence is at most 50% while figures are missing; effort is at least half a person-week |
-| Missing figures | "Not enough data" and a link to question 21. Never a zero |
+| Missing figures | "Not enough data" and a link to question 21, which lists every problem the plan counts, also those added on the map. Never a zero |
+| Typed numbers | a separator before exactly three digits means thousands (1,200 and 1.200 are 1200). The page says how it read such a number, and says so when the text is not a number |
 | Money | €, only when the person enters the cost of an hour |
 
 ### 4. Background jobs that can't lose anything

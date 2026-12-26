@@ -127,42 +127,58 @@ function SelectedItem({ item, onClose, children }: { item: MapItem; onClose: () 
 
 function Drawing({ map, selected, onSelect }: { map: BootcampMap; selected: string | undefined; onSelect: (id: string) => void }) {
   const { t } = useT();
-  const layout = useMemo(() => layoutMap(map), [map]);
+  const box = useRef<HTMLDivElement>(null);
+  /** The width there is for the drawing; undefined until it is measured. */
+  const [room, setRoom] = useState<number>();
+  useEffect(() => {
+    if (box.current === null) return undefined;
+    const observer = new ResizeObserver(([entry]) => {
+      if (entry !== undefined) setRoom(entry.contentRect.width);
+    });
+    observer.observe(box.current);
+    return () => observer.disconnect();
+  }, []);
+  const layout = useMemo(() => layoutMap(map, room), [map, room]);
   const near = new Set(map.links.flatMap((l) => (l.from === selected || l.to === selected ? [l.from, l.to] : [])));
   const active = layout.links.filter(({ link }) => link.from === selected || link.to === selected);
   return (
-    <div className="max-h-[70vh] w-full self-start overflow-auto rounded-[12px] border border-line bg-canvas">
-      <svg viewBox={`0 0 ${layout.width} ${layout.height}`} width={layout.width} height={layout.height} className="block h-auto w-full min-w-[1040px]">
-        {layout.columns.map((c) => (
-          <text key={c.kind} x={c.x} y={34} className="fill-muted text-[13px] font-bold">
-            {t(`bootcamp.kinds.${c.kind}`)}
-          </text>
-        ))}
-        <g aria-hidden fill="none">
-          {layout.links.map(({ link, path }) => {
-            const on = link.from === selected || link.to === selected;
-            return <path key={link.id} d={path} strokeDasharray={link.status === "suggested" ? "5 4" : undefined} className={on ? "stroke-brand" : "stroke-line-strong"} strokeWidth={on ? 2.5 : 1.5} opacity={selected === undefined || on ? 1 : 0.5} />;
-          })}
-        </g>
-        {layout.items.map((placed) => (
-          <Node key={placed.item.id} placed={placed} selected={placed.item.id === selected} faded={selected !== undefined && placed.item.id !== selected && !near.has(placed.item.id)} onSelect={onSelect} />
-        ))}
-        <g aria-hidden className="pointer-events-none">
-          {active.map(({ link, labels }) => {
-            const { x, y } = link.from === selected ? labels.to : labels.from;
-            return (
-              <text key={link.id} x={x} y={y + 4} textAnchor="middle" strokeWidth={5} paintOrder="stroke" className="fill-brand stroke-canvas text-[12.5px] font-bold">
-                {link.verb}
-              </text>
-            );
-          })}
-        </g>
-      </svg>
+    <div className="w-full min-w-0 self-start">
+      {room !== undefined && room < layout.minWidth && <p className="mb-2 text-[13.5px] text-ink-2">{t("bootcamp.scrollHint")}</p>}
+      <div ref={box} className="max-h-[70vh] overflow-auto rounded-[12px] border border-line bg-canvas">
+        <svg viewBox={`0 0 ${layout.width} ${layout.height}`} width={layout.width} height={layout.height} style={{ minWidth: layout.minWidth }} className={`block h-auto w-full ${room === undefined ? "invisible" : ""}`}>
+          {layout.columns.map((c) => (
+            <text key={c.kind} x={c.x} y={34} className="fill-muted text-[13px] font-bold">
+              {t(`bootcamp.kinds.${c.kind}`)}
+            </text>
+          ))}
+          <g aria-hidden fill="none">
+            {layout.links.map(({ link, path }) => {
+              const on = link.from === selected || link.to === selected;
+              return <path key={link.id} d={path} strokeDasharray={link.status === "suggested" ? "5 4" : undefined} className={on ? "stroke-brand" : "stroke-line-strong"} strokeWidth={on ? 2.5 : 1.5} opacity={selected === undefined || on ? 1 : 0.5} />;
+            })}
+          </g>
+          {layout.items.map((placed) => (
+            <Node key={placed.item.id} placed={placed} narrow={!layout.hasLabels} selected={placed.item.id === selected} faded={selected !== undefined && placed.item.id !== selected && !near.has(placed.item.id)} onSelect={onSelect} />
+          ))}
+          {layout.hasLabels && (
+            <g aria-hidden className="pointer-events-none">
+              {active.map(({ link, labels }) => {
+                const { x, y } = link.from === selected ? labels.to : labels.from;
+                return (
+                  <text key={link.id} x={x} y={y + 4} textAnchor="middle" strokeWidth={5} paintOrder="stroke" className="fill-brand stroke-canvas text-[12.5px] font-bold">
+                    {link.verb}
+                  </text>
+                );
+              })}
+            </g>
+          )}
+        </svg>
+      </div>
     </div>
   );
 }
 
-function Node({ placed: { item, ...box }, selected, faded, onSelect }: { placed: PlacedItem; selected: boolean; faded: boolean; onSelect: (id: string) => void }) {
+function Node({ placed: { item, ...box }, narrow, selected, faded, onSelect }: { placed: PlacedItem; narrow: boolean; selected: boolean; faded: boolean; onSelect: (id: string) => void }) {
   const { t } = useT();
   const suggested = item.status === "suggested";
   const [mark] = item.marks;
@@ -176,9 +192,9 @@ function Node({ placed: { item, ...box }, selected, faded, onSelect }: { placed:
         title={item.name}
         aria-pressed={selected}
         onClick={() => onSelect(item.id)}
-        className={`flex h-full w-full cursor-pointer flex-col justify-center overflow-hidden rounded-[10px] px-2.5 text-left text-ink hover:border-brand focus-visible:-outline-offset-2 ${look} ${faded ? "opacity-60" : ""}`}
+        className={`flex h-full w-full cursor-pointer flex-col justify-center overflow-hidden rounded-[10px] ${narrow ? "px-1.5" : "px-2.5"} text-left text-ink hover:border-brand focus-visible:-outline-offset-2 ${look} ${faded ? "opacity-60" : ""}`}
       >
-        <span className="line-clamp-2 text-[13.5px] leading-tight font-semibold break-words">{item.name}</span>
+        <span className={`${note === "" ? "line-clamp-3" : "line-clamp-2"} ${narrow ? "text-[12.5px]" : "text-[13.5px]"} leading-tight font-semibold break-words`}>{item.name}</span>
         {note !== "" && <span className={`mt-0.5 truncate text-[11.5px] ${suggested ? "font-semibold text-warn-ink" : "text-ink-2"}`}>{note}</span>}
       </button>
     </foreignObject>

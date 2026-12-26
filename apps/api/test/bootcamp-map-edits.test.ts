@@ -78,6 +78,22 @@ describe("merging", () => {
     expect(item(map([{ op: "merge", id: "problem:late", into: "problem:wrong" }], answers), "problem:wrong")?.figures?.minutes).toBe(60);
   });
 
+  it("gives a problem added on the map the figures of question 21, also after a merge", () => {
+    const add: MapEdit = { op: "add", kind: "problem", id: "zz", name: "Lost keys" };
+    const figures = { times: 1, per: "week" as const, minutes: 60, people: 3 };
+    const answers = withAnswer(bakery(), "q21", "answered", { figures: [{ problemId: "zz", ...figures }] });
+    expect(item(map([add], answers), "problem:zz")).toMatchObject({ figures, sources: ["q21"] });
+    expect(item(map([add, { op: "merge", id: "problem:zz", into: "problem:late" }], answers), "problem:late")?.figures).toEqual(figures);
+    expect(item(map([add]), "problem:zz")).toMatchObject({ figures: null, sources: [] });
+  });
+
+  it("gives a problem that was suggested and kept its figures too", () => {
+    const figures = { times: 2, per: "day" as const, minutes: 5, people: 1 };
+    const answers = withAnswer(bakery(), "q21", "answered", { figures: [{ problemId: "s-1", ...figures }] });
+    const m = buildMap({ answers, language: "en", edits: [{ op: "confirm", id: "problem:s-1" }], suggestions: [{ id: "problem:s-1", kind: "problem", name: "Lost keys", source: "q9" }] });
+    expect(item(m, "problem:s-1")).toMatchObject({ figures, sources: ["q9", "q21"] });
+  });
+
   it("works in a chain", () => {
     const m = map([{ op: "merge", id: "entity:customer", into: "entity:order" }, { op: "merge", id: "entity:order", into: "entity:product" }]);
     expect(item(m, "entity:product")?.merged).toEqual(["entity:order", "entity:customer"]);

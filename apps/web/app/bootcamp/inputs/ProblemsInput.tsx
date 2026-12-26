@@ -55,8 +55,8 @@ function PerProblem({ problems, onGo, children }: PerProblemProps & { children: 
   );
 }
 
-/** The rows with the one for this problem replaced. */
-const withRow = <T extends { problemId: string }>(rows: readonly T[], row: T): T[] => [...rows.filter((r) => r.problemId !== row.problemId), row];
+/** The rows with this one replaced, and without those of problems removed since: nobody can see them, and they count for the limit. */
+const withRow = <T extends { problemId: string }>(rows: readonly T[], row: T, problems: readonly Named[]): T[] => [...rows.filter((r) => r.problemId !== row.problemId && problems.some((p) => p.id === r.problemId)), row];
 
 const isUnit = (v: string): v is FrequencyUnit => FREQUENCY_UNITS.some((u) => u === v);
 
@@ -68,7 +68,7 @@ export function FiguresInput({ problems, value, onChange, onGo }: InputProps<Ans
       <PerProblem problems={problems} onGo={onGo}>
         {({ id }) => {
           const row = value.figures.find((f) => f.problemId === id) ?? { problemId: id, times: null, per: "week", minutes: null, people: null };
-          const change = (next: Partial<typeof row>) => onChange({ figures: withRow(value.figures, { ...row, ...next }) });
+          const change = (next: Partial<typeof row>) => onChange({ figures: withRow(value.figures, { ...row, ...next }, problems) });
           const number = (key: "times" | "minutes" | "people") => (
             <div className={fieldLabel}>
               <span aria-hidden>{t(`bootcamp.figures.${key}`)}</span>
@@ -106,7 +106,7 @@ export function EffectsInput({ question, problems, value, onChange, onGo }: Inpu
     <PerProblem problems={problems} onGo={onGo}>
       {({ id, name }) => {
         const row = value.effects.find((e) => e.problemId === id) ?? { problemId: id, chips: [], text: "" };
-        const change = (next: Partial<typeof row>) => onChange({ effects: withRow(value.effects, { ...row, ...next }) });
+        const change = (next: Partial<typeof row>) => onChange({ effects: withRow(value.effects, { ...row, ...next }, problems) });
         return (
           <div className="flex flex-col gap-3">
             <Chips label={t("bootcamp.about", { name })} options={(question.chips ?? []).map((c) => c[lang])} value={row.chips} onChange={(chips) => change({ chips })} />
@@ -131,7 +131,7 @@ export function CausesInput({ problems, value, onChange, onGo }: InputProps<Answ
         const field = (key: "why" | "tried") => (
           <label className={fieldLabel}>
             {t(`bootcamp.cause.${key}`)}
-            <textarea rows={3} maxLength={1500} value={row[key]} onChange={(e) => onChange({ causes: withRow(value.causes, { ...row, [key]: e.target.value }) })} className={textareaClass} />
+            <textarea rows={3} maxLength={1500} value={row[key]} onChange={(e) => onChange({ causes: withRow(value.causes, { ...row, [key]: e.target.value }, problems) })} className={textareaClass} />
           </label>
         );
         return (

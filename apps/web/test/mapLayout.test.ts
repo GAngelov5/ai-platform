@@ -61,6 +61,24 @@ void test("an item keeps its column when others are added", () => {
   assert.equal(placed(after.items, "entity:order").x, placed(before.items, "entity:order").x);
 });
 
+void test("with less room the columns get narrower, so all five are in sight", () => {
+  const items = KINDS.flatMap((k) => [item(k, "a"), item(k, "b")]);
+  for (const room of [560, 596, 700, 960, 1039]) {
+    const map = layoutMap({ items, links: [link("problem:a", "problem:b")] }, room);
+    assert.ok(map.width <= room, `${map.width} fits in ${room}`);
+    for (const [i, a] of map.items.entries()) {
+      assert.ok(a.width >= 90 && a.x >= 0 && a.x + a.width <= room, `${a.item.id} in ${room}`);
+      for (const b of map.items.slice(i + 1)) assert.ok(!overlap(a, b));
+    }
+  }
+});
+
+void test("on a phone the columns stay wide enough to read, and with much room nothing changes", () => {
+  const map = { items: [item("entity", "a")], links: [] };
+  assert.ok(layoutMap(map, 320).width > 320);
+  assert.deepEqual(layoutMap(map, 1300), layoutMap(map));
+});
+
 void test("links in a circle, to itself and within a column are all drawn", () => {
   const items = [item("entity", "a"), item("entity", "b"), item("system", "c")];
   const map = layoutMap({ items, links: [link("entity:a", "entity:b"), link("entity:b", "system:c"), link("system:c", "entity:a"), link("entity:a", "entity:a")] });

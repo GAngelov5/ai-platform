@@ -143,11 +143,13 @@ function addWork(map: MapBuilder, a: BootcampAnswers): void {
   }
 }
 
-/** Questions 20 and 21: what goes wrong, and how often. */
+/** Question 20: what goes wrong. */
 function addProblems(map: MapBuilder, a: BootcampAnswers): void {
   for (const p of answerTo(a.q20)?.problems ?? []) map.add("problem", p.id, p.name, "q20", { description: p.description });
-  for (const { problemId, ...figures } of answerTo(a.q21)?.figures ?? []) map.enrich("problem", problemId, "q21", (i) => (i.figures = figures));
 }
+
+/** Question 21: how often each problem happens, by its id. */
+const figuresIn = (a: BootcampAnswers) => new Map((answerTo(a.q21)?.figures ?? []).map(({ problemId, ...figures }) => [problemId, figures]));
 
 /** The finished map: items in the order of their kinds, with an entity's record system and team read from the links. */
 function complete(map: BootcampMap): BootcampMap {
@@ -174,5 +176,8 @@ export function buildMap(input: { answers: BootcampAnswers; language: BootcampLa
     // Without the answer it came from, there is nothing left to check it against.
     if (reviewed || input.answers[s.source]?.state === "answered") map.suggest(s, reviewed);
   }
-  return complete(withEdits(map.build(), edits));
+  // After the suggestions: a problem that was suggested and kept can have figures too.
+  const figures = figuresIn(all);
+  for (const [problemId, given] of figures) map.enrich("problem", problemId, "q21", (i) => (i.figures = given));
+  return complete(withEdits(map.build(), edits, (problemId) => figures.get(problemId)));
 }

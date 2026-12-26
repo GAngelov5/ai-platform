@@ -30,6 +30,7 @@ import { RankInput } from "./inputs/RankInput";
 import { ApprovalsInput, StepPicker, StepsPicker } from "./inputs/StepPicker";
 import { StepsInput } from "./inputs/StepsInput";
 import { DraftNote } from "./DraftNote";
+import { figureProblems } from "./figureProblems";
 import { MapView } from "./MapView";
 import { SaveProblem } from "./SaveProblem";
 import { StageBar } from "./StageBar";
@@ -200,7 +201,7 @@ function Question(props: QuestionProps) {
     case "q20":
       return <AnswerForm {...props} saved={answers.q20} draft={drafts.q20} empty={{ problems: [] }} render={(p) => <ProblemsInput {...p} />} />;
     case "q21":
-      return <AnswerForm {...props} saved={answers.q21} draft={drafts.q21} empty={{ figures: [] }} render={(p) => <FiguresInput {...p} problems={problems} />} />;
+      return <AnswerForm {...props} saved={answers.q21} draft={drafts.q21} empty={{ figures: [] }} render={(p) => <FiguresInput {...p} problems={figureProblems(detail.map, answerTo(answers.q21)?.figures ?? [])} />} />;
     case "q22":
       return <AnswerForm {...props} saved={answers.q22} draft={drafts.q22} empty={{ effects: [] }} render={(p) => <EffectsInput {...p} question={question} problems={problems} />} />;
     case "q23":

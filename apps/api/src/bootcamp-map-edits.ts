@@ -1,4 +1,4 @@
-import type { BootcampMap, MapDetail, MapEdit, MapItem, MapLink } from "@platform/contracts";
+import type { BootcampMap, MapDetail, MapEdit, MapItem, MapLink, ProblemFigures } from "@platform/contracts";
 
 /**
  * A person's edits of the map. The map is calculated from the answers every time and the edits are
@@ -61,11 +61,20 @@ function relinked(links: readonly MapLink[], from: string, into: string): MapLin
   return [...kept.values()];
 }
 
-function applyEdit({ items, links }: BootcampMap, e: MapEdit): BootcampMap {
+/** What question 21 says about a problem; undefined when nothing. */
+export type FiguresOf = (problemId: string) => ProblemFigures | undefined;
+
+function addedItem(e: Extract<MapEdit, { op: "add" }>, figuresOf: FiguresOf): MapItem {
+  const item = blankItem({ id: itemIdOf(e), kind: e.kind, name: e.name, status: "confirmed", sources: [] });
+  const figures = e.kind === "problem" ? figuresOf(e.id) : undefined;
+  return figures === undefined ? item : { ...item, figures, sources: ["q21"] };
+}
+
+function applyEdit({ items, links }: BootcampMap, e: MapEdit, figuresOf: FiguresOf): BootcampMap {
   const has = (id: string) => items.some((i) => i.id === id);
   switch (e.op) {
     case "add":
-      return has(itemIdOf(e)) ? { items, links } : { items: [...items, blankItem({ id: itemIdOf(e), kind: e.kind, name: e.name, status: "confirmed", sources: [] })], links };
+      return has(itemIdOf(e)) ? { items, links } : { items: [...items, addedItem(e, figuresOf)], links };
     case "rename":
       return { items: items.map((i) => (i.id === e.id ? { ...i, name: e.name, status: "confirmed" } : i)), links };
     case "confirm":
@@ -86,7 +95,7 @@ function applyEdit({ items, links }: BootcampMap, e: MapEdit): BootcampMap {
   }
 }
 
-export const withEdits = (map: BootcampMap, edits: readonly MapEdit[]): BootcampMap => edits.reduce(applyEdit, map);
+export const withEdits = (map: BootcampMap, edits: readonly MapEdit[], figuresOf: FiguresOf): BootcampMap => edits.reduce((before, e) => applyEdit(before, e, figuresOf), map);
 
 /** Whether an edit makes sense on the map a person sees. */
 export function fits({ items, links }: BootcampMap, e: MapEdit): boolean {
