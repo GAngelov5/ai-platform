@@ -88,6 +88,11 @@ async function open(page: Page, name = unique("Orchard Bakery"), language = "en"
 
 const question = (page: Page, text: string) => page.getByRole("heading", { level: 2, name: text });
 const next = (page: Page) => page.getByRole("button", { name: "Continue" }).click();
+/** Continues past the step at the end of a stage. */
+async function pastEndOf(page: Page, stage: string) {
+  await expect(question(page, `End of stage: ${stage}`)).toBeFocused();
+  await next(page);
+}
 
 test.describe("the interview (AC3)", () => {
   test("answers, skips, goes back and opens again at the same question", async ({ page }) => {
@@ -111,6 +116,7 @@ test.describe("the interview (AC3)", () => {
     await page.getByLabel("Now").fill("80%");
     await page.getByLabel("Target").fill("95%");
     await next(page);
+    await pastEndOf(page, "Business");
     await expect(page.getByText("Question 6 of 27")).toBeVisible();
 
     await page.reload();
@@ -216,6 +222,7 @@ test.describe("stages 2 and 3: people, tools and records (AC3, AC4)", () => {
     await at(page, 9);
     await page.getByRole("button", { name: "Skip" }).click();
 
+    await pastEndOf(page, "People");
     await at(page, 10);
     await form(page).getByRole("button", { name: "Customer" }).click();
     await form(page).getByRole("button", { name: "Order", exact: true }).click();
@@ -246,6 +253,7 @@ test.describe("stages 2 and 3: people, tools and records (AC3, AC4)", () => {
     await at(page, 15);
     await form(page).getByRole("button", { name: "Customer" }).click();
     await next(page);
+    await pastEndOf(page, "Things");
     await at(page, 16);
 
     const { map } = await detailOf(page, id);
@@ -313,6 +321,7 @@ test.describe("stages 4 and 5: work and problems (AC3, AC4)", () => {
     await next(page);
 
     // 20: at most seven problems.
+    await pastEndOf(page, "Work");
     await at(page, 20);
     const problems = ["Wrong orders", "Late flour", "Lost invoices", "Broken oven", "No-shows", "Returns", "Double booking"];
     for (const problem of problems) {
@@ -346,6 +355,7 @@ test.describe("stages 4 and 5: work and problems (AC3, AC4)", () => {
     await expect(form(page).getByRole("button", { name: "Broken oven" })).toBeDisabled();
     await page.getByRole("button", { name: "Move Wrong orders up" }).click();
     await next(page);
+    await pastEndOf(page, "Problems");
     await at(page, 25);
 
     const { answers, map } = await detailOf(page, id);

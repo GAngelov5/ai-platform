@@ -98,7 +98,7 @@ Details, acceptance criteria and checks are in `todo.md`, next to this file.
 
 ### Phase 5: Follow-ups and suggestions
 - [x] Task 15: Follow-up questions and suggestions in the API
-- [ ] Task 16: End-of-stage screen
+- [x] Task 16: End-of-stage screen
 
 **Checkpoint E:** with the model off, the interview still reaches the end without lost answers.
 

@@ -234,20 +234,20 @@ Plan: `tasks/i-want-to-develop-a-bootcamp-module-in-t-163212/plan.md`. Spec: `sp
 **Files:** `apps/api/src/bootcamp-analysis.ts` (new), `bootcamp.service.ts`, `bootcamp.controller.ts`, `bootcamp-map.ts`, `packages/database/src/repositories.ts`
 **Scope:** M
 
-- [ ] ### Task 16: End-of-stage screen
+- [x] ### Task 16: End-of-stage screen
 **Description:** A short step after each stage with its follow-ups and suggestions.
 **Acceptance criteria:**
-- [ ] Follow-ups are marked "Follow-up" and don't change "Question N of 27". Each suggestion shows its source, with **Keep**, **Edit** and **Remove** (AC5).
-- [ ] **Continue** works while the model is still running or after it fails. Results that arrive later mark the stage, which can be reopened.
-- [ ] After stage 6 the page shows that answers are being checked, then goes to the plan by itself.
+- [x] Follow-ups are marked "Follow-up" and don't change "Question N of 27". Each suggestion shows its source, with **Keep**, **Edit** and **Remove** (AC5).
+- [x] **Continue** works while the model is still running or after it fails. Results that arrive later mark the stage, which can be reopened.
+- [x] After stage 6 the page shows that answers are being checked, then goes to the plan by itself.
 **Verification:**
-- [ ] Playwright: keep, edit and remove a suggestion, answer a follow-up, and finish an interview with a failing model.
+- [x] Playwright: keep, edit and remove a suggestion, answer a follow-up, and finish an interview with a failing model.
 **Dependencies:** 14, 15
 **Files:** `apps/web/app/bootcamp/StageReview.tsx` (new), `Interview.tsx`, `StageBar.tsx`, `useBootcamp.ts`
 **Scope:** M
 
 ### Checkpoint E
-- [ ] With the model off, the interview reaches the end and no answer is lost.
+- [x] With the model off, the interview reaches the end and no answer is lost.
 
 ---
 

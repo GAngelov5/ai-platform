@@ -10,6 +10,7 @@ import {
   isQuestionId,
   QUESTION_IDS,
   questionOf,
+  stageOfPosition,
   tidyAnswer,
   type AnswerState,
   type AnyAnswerValue,
@@ -29,18 +30,24 @@ import { RankInput } from "./inputs/RankInput";
 import { ApprovalsInput, StepPicker, StepsPicker } from "./inputs/StepPicker";
 import { StepsInput } from "./inputs/StepsInput";
 import { MapView } from "./MapView";
+import { SaveProblem } from "./SaveProblem";
 import { StageBar } from "./StageBar";
+import { StageReview } from "./StageReview";
 import type { Bootcamp, SaveResult } from "./useBootcamp";
 
 const TOTAL = BOOTCAMP_QUESTIONS.length;
 
-/** Where Continue and Skip lead. */
-const nextOf = (id: QuestionId): string => QUESTION_IDS[QUESTION_IDS.indexOf(id) + 1] ?? "done";
+/** Where Continue and Skip lead: the next question, or the step at the end of the stage. */
+const nextOf = (id: QuestionId): string => {
+  const following = QUESTION_IDS[QUESTION_IDS.indexOf(id) + 1];
+  const { stage } = questionOf(id);
+  return following === undefined || questionOf(following).stage !== stage ? `end${stage}` : following;
+};
 /** Where Back leads; undefined at the first question. */
 const previousOf = (id: QuestionId): string | undefined => QUESTION_IDS[QUESTION_IDS.indexOf(id) - 1];
 
 /** Leaves the question on screen for another position, saving what was typed first. */
-type Leave = (to: string) => void;
+export type Leave = (to: string) => void;
 
 /** Goes to another question from anywhere on the page, saving what was typed in the one on screen. */
 export function useGo(bootcamp: Bootcamp) {
@@ -61,6 +68,7 @@ export function Interview({ bootcamp, detail, go, onLeave, visible, onDone }: { 
   const { position } = detail.bootcamp;
   const [mapOpen, setMapOpen] = useState(false);
   const id: QuestionId | undefined = position === "prep" ? "q1" : isQuestionId(position) ? position : undefined;
+  const ended = position.startsWith("end") ? stageOfPosition(position) : null;
   // The focus follows the interview to the next question, but isn't taken when the page first opens.
   const shown = useRef(position);
   const finished = useEffectEvent(onDone);
@@ -72,13 +80,15 @@ export function Interview({ bootcamp, detail, go, onLeave, visible, onDone }: { 
   }, [position]);
   return (
     <div>
-      <StageBar position={position} answers={detail.answers} onGo={go} />
+      <StageBar detail={detail} onGo={go} />
       <button type="button" aria-expanded={mapOpen} onClick={() => setMapOpen(!mapOpen)} className={`${buttonClass} mb-4 lg:hidden`}>
         {t(mapOpen ? "bootcamp.hideMap" : "bootcamp.showMap")}
       </button>
       <div className="grid items-start gap-6 lg:grid-cols-2">
         <div className="min-w-0">
-      {id === undefined ? <Finished detail={detail} onBack={() => void bootcamp.move("q27")} /> : <Question key={`${id}-${bootcamp.loadKey}`} id={id} bootcamp={bootcamp} detail={detail} onLeave={onLeave} />}
+          {id !== undefined && <Question key={`${id}-${bootcamp.loadKey}`} id={id} bootcamp={bootcamp} detail={detail} onLeave={onLeave} />}
+          {ended !== null && <StageReview key={`${ended}-${bootcamp.loadKey}`} stage={ended} bootcamp={bootcamp} detail={detail} onLeave={onLeave} />}
+          {id === undefined && ended === null && <Finished detail={detail} onBack={() => void bootcamp.move("q27")} />}
         </div>
         <div className={`min-w-0 ${mapOpen ? "max-lg:order-first" : "max-lg:hidden"}`}>
           {visible && <MapView bootcamp={bootcamp} map={detail.map} onQuestion={go} />}
@@ -289,7 +299,7 @@ function AnswerForm<V extends AnyAnswerValue>({
       <WhyWeAsk question={question} />
       {saved !== undefined && saved.state !== "answered" && <p className="mb-3 text-[13.5px] text-muted">{t(saved.state === "skipped" ? "bootcamp.wasSkipped" : "bootcamp.wasUnknown")}</p>}
       <AnswerInput render={render} value={value} onChange={change} onGo={go} />
-      <Problem problem={problem} onRetry={retry && (() => void send(retry.state, retry.to))} onReload={bootcamp.reload} />
+      <SaveProblem problem={problem} onRetry={retry && (() => void send(retry.state, retry.to))} onReload={bootcamp.reload} />
       {/* Pressing a button leaves the focus where it is: a field that adds its text when left would move the button away under the pointer. */}
       <div className="mt-6 flex flex-wrap items-center gap-2" onMouseDown={(e) => e.preventDefault()}>
         {previous !== undefined && (
@@ -334,34 +344,5 @@ function WhyWeAsk({ question }: { question: BootcampQuestion }) {
       <p className="mt-1 text-ink-2">{question.why[lang]}</p>
       <p className="mt-0.5">{t("bootcamp.method", { method: BOOTCAMP_METHODS[question.method][lang] })}</p>
     </details>
-  );
-}
-
-/** What went wrong with a save, and the way on. The typed answer stays on screen. */
-function Problem({ problem, onRetry, onReload }: { problem: Exclude<SaveResult, "saved"> | "empty" | undefined; onRetry?: () => void; onReload: () => void }) {
-  const { t } = useT();
-  if (problem === undefined) return null;
-  return (
-    <div role="alert" className="mt-4 flex flex-wrap items-center gap-3 rounded-lg bg-alert-bg px-3 py-2 text-[13.5px] text-alert-ink">
-      {problem === "empty" && <span>{t("bootcamp.emptyAnswer")}</span>}
-      {problem === "failed" && (
-        <>
-          <span>{t("bootcamp.saveFailed")}</span>
-          {onRetry && (
-            <button type="button" onClick={onRetry} className={buttonClass}>
-              {t("bootcamp.tryAgain")}
-            </button>
-          )}
-        </>
-      )}
-      {problem === "conflict" && (
-        <>
-          <span>{t("bootcamp.conflictText")}</span>
-          <button type="button" onClick={onReload} className={buttonClass}>
-            {t("bootcamp.loadNewer")}
-          </button>
-        </>
-      )}
-    </div>
   );
 }

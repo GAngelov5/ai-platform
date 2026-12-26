@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { AdjustPlanRequest, AnswerState, AnyAnswerValue, BootcampDetail, EditMapRequest, MapEdit, PlanAdjustments, QuestionId, SaveAnswerRequest, UpdateBootcampRequest } from "@platform/contracts";
+import type { AdjustPlanRequest, AnswerState, AnyAnswerValue, BootcampDetail, BootcampStage, EditMapRequest, MapEdit, PlanAdjustments, SaveAnswerRequest, UpdateBootcampRequest } from "@platform/contracts";
 import { api, ApiRequestError } from "../../lib/api";
 
 const RETRY_MS = 5000;
@@ -9,7 +9,7 @@ const RETRY_MS = 5000;
 const POLL_MS = 2000;
 
 /** The model is working on something the page waits for. */
-const isWorking = (d: BootcampDetail) => d.plan.status === "pending";
+const isWorking = (d: BootcampDetail) => d.plan.status === "pending" || d.reviews.some((r) => r.status === "pending");
 
 /** How a save ended: "conflict" when another tab saved first. */
 export type SaveResult = "saved" | "conflict" | "failed";
@@ -107,10 +107,13 @@ export function useBootcamp(id: string | undefined) {
 
   const actions = useMemo(
     () => ({
-      saveAnswer: (question: QuestionId, answer: { state: AnswerState; value?: AnyAnswerValue }, position: string) =>
+      /** Saves the answer to a question or a follow-up, and goes on when `position` says where. */
+      saveAnswer: (question: string, answer: { state: AnswerState; value?: AnyAnswerValue }, position?: string) =>
         send("PUT", `/answers/${question}`, () => ({ revision: revision.current, ...answer, position })),
       /** Goes to a question; it is remembered, so the bootcamp opens there next time. */
       move: (position: string) => send("PATCH", "", () => ({ position })),
+      /** Lets the model read a finished stage. */
+      analyse: (stage: BootcampStage) => send("POST", `/stages/${stage}/analysis`, () => undefined),
       /** Writes the plan, or writes it again. */
       writePlan: () => send("POST", "/plan", () => undefined),
       adjustPlan: (adjustments: PlanAdjustments) => send("PATCH", "/plan", () => ({ revision: revision.current, adjustments })),

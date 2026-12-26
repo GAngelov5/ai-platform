@@ -172,7 +172,7 @@ function Content({ plan, content, bootcamp, detail, onQuestion, onItem }: { plan
         <ul aria-label={t("bootcamp.plan.unknowns")} className="m-0 flex list-none flex-col gap-1.5 p-0">
           {content.unknowns.map((u) => (
             <li key={u.source}>
-              {isQuestionId(u.source) ? <QuestionLink id={u.source} onQuestion={onQuestion} /> : u.question} <span className="text-[13px] text-muted">({t(`bootcamp.plan.unknown.${u.reason}`)})</span>
+              {isQuestionId(u.source) ? <QuestionLink id={u.source} onQuestion={onQuestion} /> : <FollowUpLink id={u.source} text={u.question ?? ""} detail={detail} onQuestion={onQuestion} />} <span className="text-[13px] text-muted">({t(`bootcamp.plan.unknown.${u.reason}`)})</span>
             </li>
           ))}
         </ul>
@@ -190,6 +190,17 @@ function QuestionLink({ id, onQuestion }: { id: Parameters<typeof questionOf>[0]
   );
 }
 
+/** A follow-up is answered at the end of its stage; one that was replaced since is only text. */
+function FollowUpLink({ id, text, detail, onQuestion }: { id: string; text: string; detail: BootcampDetail; onQuestion: (position: string) => void }) {
+  const stage = detail.reviews.find((r) => r.followUps.some((f) => f.id === id))?.stage;
+  if (stage === undefined) return text;
+  return (
+    <button type="button" onClick={() => onQuestion(`end${stage}`)} className={linkClass}>
+      {text}
+    </button>
+  );
+}
+
 /** The answer or map item behind an insight; an item removed from the map since has no link any more. */
 function Reference({ id, detail, onQuestion, onItem }: { id: string; detail: BootcampDetail } & Links) {
   const { t, lang } = useT();
@@ -200,6 +211,8 @@ function Reference({ id, detail, onQuestion, onItem }: { id: string; detail: Boo
       </button>
     );
   }
+  const followUp = detail.reviews.flatMap((r) => r.followUps).find((f) => f.id === id);
+  if (followUp !== undefined) return <FollowUpLink id={id} text={followUp.question} detail={detail} onQuestion={onQuestion} />;
   const item = detail.map.items.find((i) => i.id === id);
   if (item === undefined) return null;
   return (
