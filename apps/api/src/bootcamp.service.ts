@@ -1,11 +1,25 @@
-import { BootcampPositionSchema, type BootcampDetail, type BootcampView, type CreateBootcampRequest, type UpdateBootcampRequest } from "@platform/contracts";
+import {
+  answerTo,
+  BootcampAnswersSchema,
+  BootcampPositionSchema,
+  isEmptyAnswer,
+  isQuestionId,
+  withAnswer,
+  type AnyAnswerValue,
+  type BootcampAnswers,
+  type BootcampDetail,
+  type BootcampView,
+  type CreateBootcampRequest,
+  type SaveAnswerRequest,
+  type UpdateBootcampRequest,
+} from "@platform/contracts";
 import type { BootcampPatch, BootcampRow, Repositories } from "@platform/database";
 import { NotFoundOrForbiddenError, type TrustedContext } from "@platform/security";
 
 /** A refusal to show the person, in plain words; it never repeats what they typed. */
 export class BootcampError extends Error {
   constructor(
-    readonly code: "conflict",
+    readonly code: "conflict" | "empty_answer",
     message: string,
   ) {
     super(message);
@@ -14,6 +28,9 @@ export class BootcampError extends Error {
 }
 
 const conflict = () => new BootcampError("conflict", "This bootcamp was changed in another window. Load the newer version and try again.");
+
+/** The stored answers read through their schema. */
+const answersOf = (row: BootcampRow): BootcampAnswers => BootcampAnswersSchema.parse(row.answers ?? {});
 
 /**
  * Bootcamp: the interview about a client's business, the map calculated from its answers and the
@@ -37,7 +54,7 @@ export class BootcampService {
   }
 
   private toDetail(r: BootcampRow): BootcampDetail {
-    return { bootcamp: this.toView(r) };
+    return { bootcamp: this.toView(r), answers: answersOf(r) };
   }
 
   /** Changes the owner's bootcamp under a lock; "not found" for anyone else. */
@@ -78,6 +95,19 @@ export class BootcampService {
     if (req.name === undefined || req.revision === undefined) return this.toDetail(await this.change(ctx, id, () => patch));
     patch.name = req.name;
     return this.toDetail(await this.save(ctx, id, req.revision, () => patch));
+  }
+
+  async saveAnswer(ctx: TrustedContext, id: string, questionId: string, req: SaveAnswerRequest): Promise<BootcampDetail> {
+    if (!isQuestionId(questionId)) throw new NotFoundOrForbiddenError();
+    // Checked before the row is locked, so a wrong answer is refused without touching the database.
+    const checked = answerTo<AnyAnswerValue>(withAnswer({}, questionId, req.state, req.value)[questionId]);
+    if (checked !== undefined && isEmptyAnswer(checked)) throw new BootcampError("empty_answer", "Write an answer, or skip the question.");
+    const row = await this.save(ctx, id, req.revision, (current) => {
+      const patch: BootcampPatch = { answers: withAnswer(answersOf(current), questionId, req.state, req.value) };
+      if (req.position !== undefined) patch.currentQuestion = req.position;
+      return patch;
+    });
+    return this.toDetail(row);
   }
 
   /** Deletes the row, and with it the notes, answers, map and plan. */

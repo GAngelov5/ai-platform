@@ -1,5 +1,8 @@
 import { z } from "zod";
 
+export * from "./bootcamp-base.js";
+export * from "./bootcamp-questions.js";
+export * from "./bootcamp-answers.js";
 export * from "./bootcamp.js";
 
 /**

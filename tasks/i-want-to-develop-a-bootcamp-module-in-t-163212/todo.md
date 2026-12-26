@@ -53,14 +53,14 @@ Plan: `tasks/i-want-to-develop-a-bootcamp-module-in-t-163212/plan.md`. Spec: `sp
 
 ## Phase 2: Interview and map
 
-- [ ] ### Task 3: The 27 questions, and saving answers
+- [x] ### Task 3: The 27 questions, and saving answers
 **Description:** The question list with text in EN and БГ, stage, answer type, method and "Why we ask" note. An answer schema for each type, and `PUT /:id/answers/:questionId`.
 **Acceptance criteria:**
-- [ ] All 27 questions exist in both languages with a method and a note. A test checks that none is missing and that the numbers match the spec.
-- [ ] An answer can be saved, skipped or marked "I don't know". The wrong type, an unknown question or an old revision is refused, and earlier answers are kept.
-- [ ] List items have their own ids, and later questions refer to those ids. The largest allowed Bulgarian answer is below 64 KB (tested).
+- [x] All 27 questions exist in both languages with a method and a note. A test checks that none is missing and that the numbers match the spec.
+- [x] An answer can be saved, skipped or marked "I don't know". The wrong type, an unknown question or an old revision is refused, and earlier answers are kept.
+- [x] List items have their own ids, and later questions refer to those ids. The largest allowed Bulgarian answer is below 64 KB (tested).
 **Verification:**
-- [ ] Contract tests for each answer type. API tests for save, skip, resume and 409.
+- [x] Contract tests for each answer type. API tests for save, skip, resume and 409.
 **Dependencies:** 1
 **Files:** `packages/contracts/src/bootcamp-questions.ts` (new), `bootcamp.ts`, `apps/api/src/bootcamp.service.ts`, `bootcamp.controller.ts`
 **Scope:** M

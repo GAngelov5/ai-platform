@@ -73,7 +73,7 @@ Details, acceptance criteria and checks are in `todo.md`, next to this file.
 **Checkpoint A:** a bootcamp can be created and deleted in the browser. Other users get 404. Existing tests pass.
 
 ### Phase 2: Interview and map
-- [ ] Task 3: The 27 questions, and saving answers
+- [x] Task 3: The 27 questions, and saving answers
 - [ ] Task 4: Interview screen, with the text, choice and measure questions
 - [ ] Task 5: Build the map from answers
 - [ ] Task 6: Inputs for stages 2–3 (teams, tools, things, connections)

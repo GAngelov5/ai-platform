@@ -32,6 +32,8 @@ const create = async (c: Client, name = "Bakery Ltd", language = "en") => {
   return r.detail.bootcamp;
 };
 
+const put = (c: Client, id: string, question: string, body: { revision: number; state: string; value?: unknown; position?: string }) => c.req("PUT", `/api/bootcamps/${id}/answers/${question}`, body);
+
 describe("starting, renaming and deleting a bootcamp", () => {
   it("creates one, lists it, reads it, renames it and deletes it", async () => {
     const alice = await api.as("alice");
@@ -75,6 +77,46 @@ describe("starting, renaming and deleting a bootcamp", () => {
     expect((await alice.req("POST", "/api/bootcamps", { name: "   ", language: "en" })).status).toBe(400);
     expect((await alice.req("POST", "/api/bootcamps", { name: "A", language: "de" })).status).toBe(400);
     expect((await alice.req("POST", "/api/bootcamps", { name: "A", language: "en", principalId: "bob" })).status).toBe(400);
+  });
+});
+
+describe("answering questions", () => {
+  it("saves, skips and marks as not known, and is all there when opened again", async () => {
+    const alice = await api.as("alice");
+    const b = await create(alice);
+    const first = await put(alice, b.id, "q1", { revision: 1, state: "answered", value: { text: "Bread for hotels" }, position: "q2" });
+    expect(first.status).toBe(200);
+    expect(first.detail.bootcamp).toMatchObject({ position: "q2", revision: 2 });
+    await put(alice, b.id, "q2", { revision: 2, state: "skipped", position: "q3" });
+    await put(alice, b.id, "q3", { revision: 3, state: "unknown", position: "q4" });
+
+    const later = await api.as("alice");
+    const { detail } = await later.req("GET", `/api/bootcamps/${b.id}`);
+    expect(detail.bootcamp.position).toBe("q4");
+    expect(detail.answers).toEqual({ q1: { state: "answered", value: { text: "Bread for hotels" } }, q2: { state: "skipped" }, q3: { state: "unknown" } });
+  });
+
+  it("refuses a wrong type, an empty answer, an unknown question and an old revision, and keeps the answers", async () => {
+    const alice = await api.as("alice");
+    const b = await create(alice);
+    await put(alice, b.id, "q1", { revision: 1, state: "answered", value: { text: "Bread" } });
+    expect((await put(alice, b.id, "q1", { revision: 2, state: "answered", value: { items: [] } })).status).toBe(400);
+    expect(reasonOf(await put(alice, b.id, "q1", { revision: 2, state: "answered", value: { text: "  " } }))).toBe("bootcamp_empty_answer");
+    expect((await put(alice, b.id, "q28", { revision: 2, state: "skipped" })).status).toBe(404);
+    expect((await put(alice, b.id, "q1", { revision: 1, state: "answered", value: { text: "Cakes" } })).status).toBe(409);
+    expect((await alice.req("GET", `/api/bootcamps/${b.id}`)).detail.answers).toEqual({ q1: { state: "answered", value: { text: "Bread" } } });
+  });
+
+  it("takes a very long Bulgarian answer", async () => {
+    const alice = await api.as("alice");
+    const b = await create(alice);
+    const causes = Array.from({ length: 7 }, (_, i) => ({ problemId: `p${i}`, why: "Щ".repeat(1500), tried: "Щ".repeat(1500) }));
+    expect((await put(alice, b.id, "q23", { revision: 1, state: "answered", value: { causes } })).status).toBe(200);
+  });
+
+  it("answers 404 to another user and to an admin", async () => {
+    const b = await create(await api.as("alice"));
+    for (const other of ["bob", "dana"]) expect((await put(await api.as(other), b.id, "q1", { revision: 1, state: "skipped" })).status).toBe(404);
   });
 });
 

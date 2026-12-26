@@ -1,5 +1,5 @@
-import { Body, Controller, Delete, Get, HttpCode, Inject, Param, Patch, Post } from "@nestjs/common";
-import { CreateBootcampRequestSchema, UpdateBootcampRequestSchema, type BootcampDetail, type BootcampView } from "@platform/contracts";
+import { Body, Controller, Delete, Get, HttpCode, Inject, Param, Patch, Post, Put } from "@nestjs/common";
+import { CreateBootcampRequestSchema, SaveAnswerRequestSchema, UpdateBootcampRequestSchema, type BootcampDetail, type BootcampView } from "@platform/contracts";
 import { NotFoundOrForbiddenError, type TrustedContext } from "@platform/security";
 import { Ctx } from "../auth/decorators.js";
 import type { BootcampService } from "../bootcamp.service.js";
@@ -35,6 +35,12 @@ export class BootcampController {
   @Patch(":id")
   update(@Ctx() ctx: TrustedContext, @Param("id") id: string, @Body() body: unknown): Promise<BootcampDetail> {
     return this.service.update(ctx, id, UpdateBootcampRequestSchema.parse(body));
+  }
+
+  /** Saves, skips or marks as "I don't know" one answer. */
+  @Put(":id/answers/:questionId")
+  saveAnswer(@Ctx() ctx: TrustedContext, @Param("id") id: string, @Param("questionId") questionId: string, @Body() body: unknown): Promise<BootcampDetail> {
+    return this.service.saveAnswer(ctx, id, questionId, SaveAnswerRequestSchema.parse(body));
   }
 
   @Delete(":id")
