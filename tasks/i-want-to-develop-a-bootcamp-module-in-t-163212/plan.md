@@ -75,7 +75,7 @@ Details, acceptance criteria and checks are in `todo.md`, next to this file.
 ### Phase 2: Interview and map
 - [x] Task 3: The 27 questions, and saving answers
 - [x] Task 4: Interview screen, with the text, choice and measure questions
-- [ ] Task 5: Build the map from answers
+- [x] Task 5: Build the map from answers
 - [ ] Task 6: Inputs for stages 2–3 (teams, tools, things, connections)
 - [ ] Task 7: Inputs for stages 4–5 (process steps, problems)
 - [ ] Task 8: Draw the map beside the interview, with a list view

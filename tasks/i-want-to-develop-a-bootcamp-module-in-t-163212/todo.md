@@ -77,14 +77,14 @@ Plan: `tasks/i-want-to-develop-a-bootcamp-module-in-t-163212/plan.md`. Spec: `sp
 **Files:** `apps/web/app/bootcamp/useBootcamp.ts`, `Interview.tsx`, `StageBar.tsx`, `inputs/BasicInputs.tsx` (new), `[id]/page.tsx`
 **Scope:** M
 
-- [ ] ### Task 5: Build the map from answers
+- [x] ### Task 5: Build the map from answers
 **Description:** The pure `buildMap()` function, covering questions 6–8, 10–14, 16–20. The API returns the map with the bootcamp.
 **Acceptance criteria:**
-- [ ] Teams, systems, entities (with fields, stages, record system and responsible team), steps and problems appear with their links, sources and status, without a model call (AC4).
-- [ ] Renaming an answer item keeps its id and links. Removing it also removes links to it, without an error.
-- [ ] The same answers always give the same map in the same order.
+- [x] Teams, systems, entities (with fields, stages, record system and responsible team), steps and problems appear with their links, sources and status, without a model call (AC4).
+- [x] Renaming an answer item keeps its id and links. Removing it also removes links to it, without an error.
+- [x] The same answers always give the same map in the same order.
 **Verification:**
-- [ ] Unit tests using two made-up companies (EN and БГ). Tasks 9–10 and 19 reuse these fixtures.
+- [x] Unit tests using two made-up companies (EN and БГ). Tasks 9–10 and 19 reuse these fixtures.
 **Dependencies:** 3
 **Files:** `apps/api/src/bootcamp-map.ts`, `apps/api/test/bootcamp-fixtures.ts` (new), `packages/contracts/src/bootcamp.ts`, `apps/api/src/bootcamp.service.ts`
 **Scope:** M

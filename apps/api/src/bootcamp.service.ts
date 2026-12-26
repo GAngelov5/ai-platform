@@ -15,6 +15,7 @@ import {
 } from "@platform/contracts";
 import type { BootcampPatch, BootcampRow, Repositories } from "@platform/database";
 import { NotFoundOrForbiddenError, type TrustedContext } from "@platform/security";
+import { buildMap } from "./bootcamp-map.js";
 
 /** A refusal to show the person, in plain words; it never repeats what they typed. */
 export class BootcampError extends Error {
@@ -54,7 +55,8 @@ export class BootcampService {
   }
 
   private toDetail(r: BootcampRow): BootcampDetail {
-    return { bootcamp: this.toView(r), answers: answersOf(r) };
+    const answers = answersOf(r);
+    return { bootcamp: this.toView(r), answers, map: buildMap({ answers, language: r.language }) };
   }
 
   /** Changes the owner's bootcamp under a lock; "not found" for anyone else. */

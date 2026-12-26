@@ -96,6 +96,16 @@ describe("answering questions", () => {
     expect(detail.answers).toEqual({ q1: { state: "answered", value: { text: "Bread for hotels" } }, q2: { state: "skipped" }, q3: { state: "unknown" } });
   });
 
+  it("shows structured answers on the map straight away", async () => {
+    const alice = await api.as("alice");
+    const b = await create(alice, "Bakery", "bg");
+    await put(alice, b.id, "q6", { revision: 1, state: "answered", value: { teams: [{ id: "o", name: "Офис", people: 3 }] } });
+    await put(alice, b.id, "q7", { revision: 2, state: "answered", value: { items: [{ id: "e", name: "ERP" }] } });
+    const { map } = (await put(alice, b.id, "q8", { revision: 3, state: "answered", value: { uses: [{ teamId: "o", systemId: "e" }] } })).detail;
+    expect(map.items.map((i) => i.name)).toEqual(["Офис", "ERP"]);
+    expect(map.links).toMatchObject([{ from: "team:o", to: "system:e", verb: "работи с" }]);
+  });
+
   it("refuses a wrong type, an empty answer, an unknown question and an old revision, and keeps the answers", async () => {
     const alice = await api.as("alice");
     const b = await create(alice);
