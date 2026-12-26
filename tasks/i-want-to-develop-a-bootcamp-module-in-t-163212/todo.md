@@ -15,15 +15,15 @@ Plan: `tasks/i-want-to-develop-a-bootcamp-module-in-t-163212/plan.md`. Spec: `sp
 
 ## Phase 1: Start
 
-- [ ] ### Task 1: API to create, list, rename and delete bootcamps
+- [x] ### Task 1: API to create, list, rename and delete bootcamps
 **Description:** The `bootcamps` table, its repository, service and controller, and the `BOOTCAMP_ENABLED` setting. The table gets all its columns now, so only one migration is needed.
 **Acceptance criteria:**
-- [ ] A signed-in user can create (name and language), list, read, rename and delete their own bootcamps. Another user or an admin gets 404. A save with an old `revision` gets 409.
-- [ ] Bootcamp is on by default and needs no licence. With `BOOTCAMP_ENABLED=false`, every route answers 404 and the public config says it is off. The Compose file passes the setting through.
-- [ ] A forced database error leaves no bootcamp text in the log.
+- [x] A signed-in user can create (name and language), list, read, rename and delete their own bootcamps. Another user or an admin gets 404. A save with an old `revision` gets 409.
+- [x] Bootcamp is on by default and needs no licence. With `BOOTCAMP_ENABLED=false`, every route answers 404 and the public config says it is off. The Compose file passes the setting through.
+- [x] A forced database error leaves no bootcamp text in the log.
 **Verification:**
-- [ ] `pnpm --filter @platform/api test`: new `bootcamp.test.ts` covers the cases above.
-- [ ] Migration `0013` is made with `db:generate`, applies on PGlite, and adds only this table.
+- [x] `pnpm --filter @platform/api test`: new `bootcamp.test.ts` covers the cases above.
+- [x] Migration `0013` is made with `db:generate`, applies on PGlite, and adds only this table.
 **Dependencies:** None
 **Files:**
 - `packages/contracts/src/bootcamp.ts` (new), and `index.ts` for the export and the public config

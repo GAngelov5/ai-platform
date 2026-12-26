@@ -3,6 +3,7 @@ import { Module, type DynamicModule, type INestApplication } from "@nestjs/commo
 import { NestFactory, Reflector } from "@nestjs/core";
 import type { NestExpressApplication } from "@nestjs/platform-express";
 import { randomUUID } from "node:crypto";
+import type { Server } from "node:http";
 import type { NextFunction, Response } from "express";
 import { AuthGuard } from "./auth/guard.js";
 import { parseCookies, type PlatformRequest } from "./auth/http.js";
@@ -14,6 +15,7 @@ import { KnowledgeController } from "./controllers/knowledge.controller.js";
 import { WorkflowsController } from "./controllers/workflows.controller.js";
 import { AdminController } from "./controllers/admin.controller.js";
 import { ConnectionsController } from "./controllers/connections.controller.js";
+import { BootcampController } from "./controllers/bootcamp.controller.js";
 import { MeetingsController } from "./controllers/meetings.controller.js";
 import type { PlatformDeps } from "./deps.js";
 import { PlatformErrorFilter } from "./errors.js";
@@ -27,7 +29,7 @@ class AppModule {
   static register(deps: PlatformDeps): DynamicModule {
     return {
       module: AppModule,
-      controllers: [HealthController, AuthController, KnowledgeController, ConversationsController, ActionsController, WorkflowsController, AdminController, ConnectionsController, MeetingsController],
+      controllers: [HealthController, AuthController, KnowledgeController, ConversationsController, ActionsController, WorkflowsController, AdminController, ConnectionsController, MeetingsController, BootcampController],
       providers: [{ provide: DEPS, useValue: deps }],
     };
   }
@@ -42,7 +44,8 @@ export async function createApiApp(deps: PlatformDeps): Promise<INestApplication
   app.disable("x-powered-by");
   app.useBodyParser("json", { limit: "64kb" });
   // A meeting recording of up to a gigabyte may take a while to upload on a slow line (Node's default is 5 minutes).
-  (app.getHttpServer() as import("node:http").Server).requestTimeout = 60 * 60_000;
+  const server: Server = app.getHttpServer();
+  server.requestTimeout = 60 * 60_000;
   app.setGlobalPrefix("api");
 
   const log = deps.logger;
