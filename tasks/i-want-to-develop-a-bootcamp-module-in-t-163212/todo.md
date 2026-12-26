@@ -265,14 +265,14 @@ Plan: `tasks/i-want-to-develop-a-bootcamp-module-in-t-163212/plan.md`. Spec: `sp
 **Files:** `apps/api/src/bootcamp-analysis.ts`, `bootcamp.service.ts`, `bootcamp.controller.ts`, `bootcamp-map.ts`, `bootcamp-plan.ts`
 **Scope:** M
 
-- [ ] ### Task 18: Preparation screen, and drafts in the interview
+- [x] ### Task 18: Preparation screen, and drafts in the interview
 **Description:** The Preparation tab, and how a draft appears in its question.
 **Acceptance criteria:**
-- [ ] Notes can be pasted, with a character count, and the step can be skipped. A new bootcamp opens here.
-- [ ] A drafted question shows "Draft: check with the client" and its quote, and can be confirmed, changed or cleared.
-- [ ] A failure explains what happened, keeps the notes and lets the interview start.
+- [x] Notes can be pasted, with a character count, and the step can be skipped. A new bootcamp opens here.
+- [x] A drafted question shows "Draft: check with the client" and its quote, and can be confirmed, changed or cleared.
+- [x] A failure explains what happened, keeps the notes and lets the interview start.
 **Verification:**
-- [ ] Playwright: paste notes, confirm one draft, change one and clear one, then check the map.
+- [x] Playwright: paste notes, confirm one draft, change one and clear one, then check the map.
 **Dependencies:** 16, 17
 **Files:** `apps/web/app/bootcamp/Preparation.tsx`, `DraftNote.tsx` (new), `Interview.tsx`, `apps/web/lib/api.ts` (sending plain text)
 **Scope:** M

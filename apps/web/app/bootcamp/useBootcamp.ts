@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { AdjustPlanRequest, AnswerState, AnyAnswerValue, BootcampDetail, BootcampStage, EditMapRequest, MapEdit, PlanAdjustments, SaveAnswerRequest, UpdateBootcampRequest } from "@platform/contracts";
+import type { AdjustPlanRequest, AnswerState, AnyAnswerValue, BootcampDetail, BootcampStage, EditMapRequest, MapEdit, PlanAdjustments, QuestionId, SaveAnswerRequest, UpdateBootcampRequest } from "@platform/contracts";
 import { api, ApiRequestError } from "../../lib/api";
 
 const RETRY_MS = 5000;
@@ -9,7 +9,7 @@ const RETRY_MS = 5000;
 const POLL_MS = 2000;
 
 /** The model is working on something the page waits for. */
-const isWorking = (d: BootcampDetail) => d.plan.status === "pending" || d.reviews.some((r) => r.status === "pending");
+const isWorking = (d: BootcampDetail) => d.plan.status === "pending" || d.preparation.status === "pending" || d.reviews.some((r) => r.status === "pending");
 
 /** How a save ended: "conflict" when another tab saved first. */
 export type SaveResult = "saved" | "conflict" | "failed";
@@ -86,11 +86,12 @@ export function useBootcamp(id: string | undefined) {
 
   /** Sends a change and shows what the server made of it. */
   const send = useCallback(
-    (method: string, path: string, body: () => SaveAnswerRequest | UpdateBootcampRequest | AdjustPlanRequest | EditMapRequest | undefined): Promise<SaveResult> => {
+    (method: string, path: string, body: () => SaveAnswerRequest | UpdateBootcampRequest | AdjustPlanRequest | EditMapRequest | string | undefined): Promise<SaveResult> => {
       const work = async (): Promise<SaveResult> => {
         sent.current += 1;
         try {
-          accept(await api<BootcampDetail>(`/api/bootcamps/${id}${path}`, { method, body: body() }));
+          const content = body();
+          accept(await api<BootcampDetail>(`/api/bootcamps/${id}${path}`, typeof content === "string" ? { method, text: content } : { method, body: content }));
           return "saved";
         } catch (error) {
           return error instanceof ApiRequestError && error.body?.error === "bootcamp_conflict" ? "conflict" : "failed";
@@ -112,6 +113,9 @@ export function useBootcamp(id: string | undefined) {
         send("PUT", `/answers/${question}`, () => ({ revision: revision.current, ...answer, position })),
       /** Goes to a question; it is remembered, so the bootcamp opens there next time. */
       move: (position: string) => send("PATCH", "", () => ({ position })),
+      /** Drafts answers from notes. */
+      prepare: (notes: string) => send("POST", "/preparation", () => notes),
+      clearDraft: (question: QuestionId) => send("DELETE", `/drafts/${question}`, () => undefined),
       /** Lets the model read a finished stage. */
       analyse: (stage: BootcampStage) => send("POST", `/stages/${stage}/analysis`, () => undefined),
       /** Writes the plan, or writes it again. */

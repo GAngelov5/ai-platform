@@ -29,6 +29,7 @@ import { CausesInput, EffectsInput, FiguresInput, ProblemsInput } from "./inputs
 import { RankInput } from "./inputs/RankInput";
 import { ApprovalsInput, StepPicker, StepsPicker } from "./inputs/StepPicker";
 import { StepsInput } from "./inputs/StepsInput";
+import { DraftNote } from "./DraftNote";
 import { MapView } from "./MapView";
 import { SaveProblem } from "./SaveProblem";
 import { StageBar } from "./StageBar";
@@ -130,40 +131,43 @@ interface QuestionProps {
 function Question(props: QuestionProps) {
   const { id, detail } = props;
   const { answers } = detail;
+  const { drafts } = detail.preparation;
+  // What later questions build on: also what is only a draft so far.
+  const known = { ...drafts, ...answers };
   const question = questionOf(id);
   const label = `question-${id}`;
-  const teams = answerTo(answers.q6)?.teams ?? [];
-  const systems = answerTo(answers.q7)?.items ?? [];
-  const things = answerTo(answers.q10)?.items ?? [];
-  const steps = answerTo(answers.q16)?.steps ?? [];
+  const teams = answerTo(known.q6)?.teams ?? [];
+  const systems = answerTo(known.q7)?.items ?? [];
+  const things = answerTo(known.q10)?.items ?? [];
+  const steps = answerTo(known.q16)?.steps ?? [];
   const problems = answerTo(answers.q20)?.problems ?? [];
   switch (id) {
     case "q1":
     case "q3":
     case "q9":
     case "q27":
-      return <AnswerForm {...props} saved={answers[id]} empty={{ text: "" }} render={(p) => <TextInput {...p} labelledBy={label} />} />;
+      return <AnswerForm {...props} saved={answers[id]} draft={drafts[id]} empty={{ text: "" }} render={(p) => <TextInput {...p} labelledBy={label} />} />;
     case "q2":
     case "q25":
-      return <AnswerForm {...props} saved={answers[id]} empty={{ chips: [], text: "" }} render={(p) => <ChipsTextInput {...p} question={question} />} />;
+      return <AnswerForm {...props} saved={answers[id]} draft={drafts[id]} empty={{ chips: [], text: "" }} render={(p) => <ChipsTextInput {...p} question={question} />} />;
     case "q4":
-      return <AnswerForm {...props} saved={answers.q4} empty={{ choice: null, text: "" }} render={(p) => <ChoiceTextInput {...p} question={question} />} />;
+      return <AnswerForm {...props} saved={answers.q4} draft={drafts.q4} empty={{ choice: null, text: "" }} render={(p) => <ChoiceTextInput {...p} question={question} />} />;
     case "q5":
-      return <AnswerForm {...props} saved={answers.q5} empty={{ measure: "", now: "", target: "" }} render={(p) => <MeasureInput {...p} />} />;
+      return <AnswerForm {...props} saved={answers.q5} draft={drafts.q5} empty={{ measure: "", now: "", target: "" }} render={(p) => <MeasureInput {...p} />} />;
     case "q6":
-      return <AnswerForm {...props} saved={answers.q6} empty={{ teams: [] }} render={(p) => <TeamsInput {...p} />} />;
+      return <AnswerForm {...props} saved={answers.q6} draft={drafts.q6} empty={{ teams: [] }} render={(p) => <TeamsInput {...p} />} />;
     case "q7":
     case "q10":
-      return <AnswerForm {...props} saved={answers[id]} empty={{ items: [] }} render={(p) => <ItemsInput {...p} question={question} />} />;
+      return <AnswerForm {...props} saved={answers[id]} draft={drafts[id]} empty={{ items: [] }} render={(p) => <ItemsInput {...p} question={question} />} />;
     case "q8":
-      return <AnswerForm {...props} saved={answers.q8} empty={{ uses: [] }} render={(p) => <UsageInput {...p} teams={teams} systems={systems} />} />;
+      return <AnswerForm {...props} saved={answers.q8} draft={drafts.q8} empty={{ uses: [] }} render={(p) => <UsageInput {...p} teams={teams} systems={systems} />} />;
     case "q11":
-      return <AnswerForm {...props} saved={answers.q11} empty={{ records: [] }} render={(p) => <RecordsInput {...p} things={things} teams={teams} systems={systems} />} />;
+      return <AnswerForm {...props} saved={answers.q11} draft={drafts.q11} empty={{ records: [] }} render={(p) => <RecordsInput {...p} things={things} teams={teams} systems={systems} />} />;
     case "q12":
       return (
         <AnswerForm
           {...props}
-          saved={answers.q12}
+          saved={answers.q12} draft={drafts.q12}
           empty={{ fields: [] }}
           render={({ value, onChange, onGo }) => (
             <PerThingInput question={question} things={things} onGo={onGo} rows={value.fields.map((r) => ({ thingId: r.thingId, items: r.fields }))} onChange={(rows) => onChange({ fields: rows.map((r) => ({ thingId: r.thingId, fields: r.items })) })} />
@@ -174,7 +178,7 @@ function Question(props: QuestionProps) {
       return (
         <AnswerForm
           {...props}
-          saved={answers.q13}
+          saved={answers.q13} draft={drafts.q13}
           empty={{ stages: [] }}
           render={({ value, onChange, onGo }) => (
             <PerThingInput question={question} things={things} onGo={onGo} rows={value.stages.map((r) => ({ thingId: r.thingId, items: r.stages }))} onChange={(rows) => onChange({ stages: rows.map((r) => ({ thingId: r.thingId, stages: r.items })) })} />
@@ -182,29 +186,29 @@ function Question(props: QuestionProps) {
         />
       );
     case "q14":
-      return <AnswerForm {...props} saved={answers.q14} empty={{ links: [] }} render={(p) => <ConnectionsInput {...p} things={things} />} />;
+      return <AnswerForm {...props} saved={answers.q14} draft={drafts.q14} empty={{ links: [] }} render={(p) => <ConnectionsInput {...p} things={things} />} />;
     case "q15":
-      return <AnswerForm {...props} saved={answers.q15} empty={{ thingIds: [], text: "" }} render={(p) => <DuplicatesInput {...p} question={question} things={things} />} />;
+      return <AnswerForm {...props} saved={answers.q15} draft={drafts.q15} empty={{ thingIds: [], text: "" }} render={(p) => <DuplicatesInput {...p} question={question} things={things} />} />;
     case "q16":
-      return <AnswerForm {...props} saved={answers.q16} empty={{ name: "", start: "", steps: [], receiver: "" }} render={(p) => <StepsInput {...p} teams={teams} things={things} />} />;
+      return <AnswerForm {...props} saved={answers.q16} draft={drafts.q16} empty={{ name: "", start: "", steps: [], receiver: "" }} render={(p) => <StepsInput {...p} teams={teams} things={things} />} />;
     case "q17":
-      return <AnswerForm {...props} saved={answers.q17} empty={{ stepId: null, text: "" }} render={(p) => <StepPicker {...p} question={question} steps={steps} />} />;
+      return <AnswerForm {...props} saved={answers.q17} draft={drafts.q17} empty={{ stepId: null, text: "" }} render={(p) => <StepPicker {...p} question={question} steps={steps} />} />;
     case "q18":
-      return <AnswerForm {...props} saved={answers.q18} empty={{ stepIds: [], text: "" }} render={(p) => <StepsPicker {...p} question={question} steps={steps} />} />;
+      return <AnswerForm {...props} saved={answers.q18} draft={drafts.q18} empty={{ stepIds: [], text: "" }} render={(p) => <StepsPicker {...p} question={question} steps={steps} />} />;
     case "q19":
-      return <AnswerForm {...props} saved={answers.q19} empty={{ approvals: [] }} render={(p) => <ApprovalsInput {...p} question={question} steps={steps} />} />;
+      return <AnswerForm {...props} saved={answers.q19} draft={drafts.q19} empty={{ approvals: [] }} render={(p) => <ApprovalsInput {...p} question={question} steps={steps} />} />;
     case "q20":
-      return <AnswerForm {...props} saved={answers.q20} empty={{ problems: [] }} render={(p) => <ProblemsInput {...p} />} />;
+      return <AnswerForm {...props} saved={answers.q20} draft={drafts.q20} empty={{ problems: [] }} render={(p) => <ProblemsInput {...p} />} />;
     case "q21":
-      return <AnswerForm {...props} saved={answers.q21} empty={{ figures: [] }} render={(p) => <FiguresInput {...p} problems={problems} />} />;
+      return <AnswerForm {...props} saved={answers.q21} draft={drafts.q21} empty={{ figures: [] }} render={(p) => <FiguresInput {...p} problems={problems} />} />;
     case "q22":
-      return <AnswerForm {...props} saved={answers.q22} empty={{ effects: [] }} render={(p) => <EffectsInput {...p} question={question} problems={problems} />} />;
+      return <AnswerForm {...props} saved={answers.q22} draft={drafts.q22} empty={{ effects: [] }} render={(p) => <EffectsInput {...p} question={question} problems={problems} />} />;
     case "q23":
-      return <AnswerForm {...props} saved={answers.q23} empty={{ causes: [] }} render={(p) => <CausesInput {...p} problems={problems} />} />;
+      return <AnswerForm {...props} saved={answers.q23} draft={drafts.q23} empty={{ causes: [] }} render={(p) => <CausesInput {...p} problems={problems} />} />;
     case "q24":
-      return <AnswerForm {...props} saved={answers.q24} empty={{ problemIds: [] }} render={(p) => <RankInput {...p} question={question} problems={problems} />} />;
+      return <AnswerForm {...props} saved={answers.q24} draft={drafts.q24} empty={{ problemIds: [] }} render={(p) => <RankInput {...p} question={question} problems={problems} />} />;
     case "q26":
-      return <AnswerForm {...props} saved={answers.q26} empty={{ text: "", hours: null }} render={(p) => <LeadInput {...p} />} />;
+      return <AnswerForm {...props} saved={answers.q26} draft={drafts.q26} empty={{ text: "", hours: null }} render={(p) => <LeadInput {...p} />} />;
   }
 }
 
@@ -230,32 +234,44 @@ type Stored<V> = { state: "answered"; value: V } | { state: "skipped" | "unknown
 function AnswerForm<V extends AnyAnswerValue>({
   id,
   bootcamp,
+  detail,
   onLeave,
   saved,
+  draft,
   empty,
   render,
-}: QuestionProps & { saved: Stored<V>; empty: V; render: RenderInput<V> }) {
+}: QuestionProps & { saved: Stored<V>; draft: Stored<V>; empty: V; render: RenderInput<V> }) {
   const { t, lang } = useT();
   const question = questionOf(id);
-  const before = answerTo<V>(saved) ?? empty;
-  const [value, setValue] = useState<V>(before);
-  /** The value as of now; `value` is as of the last render, which a click can be ahead of. */
-  const latest = useRef(before);
-  const change = (next: V) => {
+  const drafted = saved === undefined ? answerTo<V>(draft) : undefined;
+  /** The person began typing before there was a draft; it then waits until they take it. */
+  const [ownStart, setOwnStart] = useState(false);
+  const usesDraft = drafted !== undefined && !ownStart;
+  const before = answerTo<V>(saved) ?? (usesDraft ? drafted : empty);
+  /** What was typed here; undefined until then. */
+  const [typed, setTyped] = useState<V>();
+  /** The same as of now; `typed` is as of the last render, which a click can be ahead of. */
+  const latest = useRef<V>(undefined);
+  const setLatest = (next: V | undefined) => {
     latest.current = next;
-    setValue(next);
+    setTyped(next);
   };
+  const change = (next: V) => {
+    if (latest.current === undefined) setOwnStart(drafted === undefined);
+    setLatest(next);
+  };
+  const now = () => latest.current ?? before;
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<Exclude<SaveResult, "saved"> | "empty">();
   /** What to do again when a save failed. */
   const [retry, setRetry] = useState<{ state: AnswerState; to: string }>();
 
-  const isEmpty = () => isEmptyAnswer(tidyAnswer(id, latest.current));
-  const isChanged = () => JSON.stringify(latest.current) !== JSON.stringify(before);
+  const isEmpty = () => isEmptyAnswer(tidyAnswer(id, now()));
+  const isChanged = () => JSON.stringify(now()) !== JSON.stringify(before);
   const send = async (state: AnswerState, to: string) => {
     setBusy(true);
     setProblem(undefined);
-    const result = await bootcamp.saveAnswer(id, state === "answered" ? { state, value: latest.current } : { state }, to);
+    const result = await bootcamp.saveAnswer(id, state === "answered" ? { state, value: now() } : { state }, to);
     setBusy(false);
     if (result === "saved") return;
     setRetry({ state, to });
@@ -268,6 +284,18 @@ function AnswerForm<V extends AnyAnswerValue>({
     if (result === "saved") return;
     setProblem("failed");
     setRetry(undefined);
+  };
+  const clearDraft = async () => {
+    setBusy(true);
+    const result = await bootcamp.clearDraft(id);
+    setBusy(false);
+    if (result !== "saved") {
+      setRetry(undefined);
+      setProblem(result);
+      return;
+    }
+    if (usesDraft) setLatest(undefined);
+    document.getElementById(`question-${id}`)?.focus();
   };
   /** Leaving keeps what was typed; there is nothing to save when nothing changed. */
   const go = (to: string) => {
@@ -298,7 +326,19 @@ function AnswerForm<V extends AnyAnswerValue>({
       </h2>
       <WhyWeAsk question={question} />
       {saved !== undefined && saved.state !== "answered" && <p className="mb-3 text-[13.5px] text-muted">{t(saved.state === "skipped" ? "bootcamp.wasSkipped" : "bootcamp.wasUnknown")}</p>}
-      <AnswerInput render={render} value={value} onChange={change} onGo={go} />
+      {drafted !== undefined && (
+        <DraftNote
+          quote={detail.preparation.quotes[id] ?? ""}
+          used={usesDraft}
+          busy={busy}
+          onUse={() => {
+            setLatest(undefined);
+            setOwnStart(false);
+          }}
+          onClear={() => void clearDraft()}
+        />
+      )}
+      <AnswerInput render={render} value={typed ?? before} onChange={change} onGo={go} />
       <SaveProblem problem={problem} onRetry={retry && (() => void send(retry.state, retry.to))} onReload={bootcamp.reload} />
       {/* Pressing a button leaves the focus where it is: a field that adds its text when left would move the button away under the pointer. */}
       <div className="mt-6 flex flex-wrap items-center gap-2" onMouseDown={(e) => e.preventDefault()}>

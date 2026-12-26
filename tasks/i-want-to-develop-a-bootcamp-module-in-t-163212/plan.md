@@ -104,7 +104,7 @@ Details, acceptance criteria and checks are in `todo.md`, next to this file.
 
 ### Phase 6: Preparation and export
 - [x] Task 17: Draft answers from notes in the API
-- [ ] Task 18: Preparation screen, and drafts in the interview
+- [x] Task 18: Preparation screen, and drafts in the interview
 - [ ] Task 19: Markdown report and `bootcamp-map@1` export
 
 **Checkpoint F:** the consultant's full path works: notes, confirming drafts, interview, plan, report.

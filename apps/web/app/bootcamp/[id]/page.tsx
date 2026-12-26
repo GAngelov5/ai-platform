@@ -10,10 +10,14 @@ import { buttonClass } from "../../meetings/ui";
 import { Interview, useGo } from "../Interview";
 import { MapView } from "../MapView";
 import { PlanView } from "../PlanView";
+import { Preparation } from "../Preparation";
 import { useBootcamp } from "../useBootcamp";
 
 const TABS = ["preparation", "interview", "map", "plan"] as const;
 type Tab = (typeof TABS)[number];
+
+/** Without a tab in the address: where the person was. */
+const startingTab = (position: string | undefined): Tab => (position === "prep" ? "preparation" : position === "done" ? "plan" : "interview");
 
 /** One bootcamp: preparation, interview, map and plan. */
 export default function BootcampPage() {
@@ -24,8 +28,7 @@ export default function BootcampPage() {
   const wanted = search.get("tab");
   const bootcamp = useBootcamp(me ? id : undefined);
   const { detail, missing, unreachable } = bootcamp;
-  // Without a tab in the address: the plan once the interview is over, otherwise the interview.
-  const tab: Tab = TABS.find((x) => x === wanted) ?? (detail?.bootcamp.position === "done" ? "plan" : "interview");
+  const tab: Tab = TABS.find((x) => x === wanted) ?? startingTab(detail?.bootcamp.position);
   const moves = useGo(bootcamp);
   const router = useRouter();
   const openQuestion = (position: string) => {
@@ -52,13 +55,15 @@ export default function BootcampPage() {
             </nav>
             <h1 className="text-[24px] font-bold tracking-tight">{detail.bootcamp.name}</h1>
             <Tabs id={id} current={tab} />
-            {/* Kept while another tab is open, so a half-typed answer isn't lost. */}
+            {/* Both are kept while another tab is open, so nothing half-typed is lost. */}
+            <div hidden={tab !== "preparation"}>
+              <Preparation bootcamp={bootcamp} detail={detail} onQuestion={openQuestion} />
+            </div>
             <div hidden={tab !== "interview"}>
               <Interview bootcamp={bootcamp} detail={detail} visible={tab === "interview"} onDone={() => router.push(`/bootcamp/${id}?tab=plan`)} {...moves} />
             </div>
             {tab === "map" && <MapView wide bootcamp={bootcamp} initial={search.get("item") ?? undefined} map={detail.map} onQuestion={openQuestion} />}
             {tab === "plan" && <PlanView bootcamp={bootcamp} detail={detail} onQuestion={openQuestion} onItem={(item) => router.push(`/bootcamp/${id}?tab=map&item=${encodeURIComponent(item)}`)} />}
-            {tab === "preparation" && <p className="text-muted">{t("bootcamp.soon")}</p>}
           </>
         )}
       </main>
