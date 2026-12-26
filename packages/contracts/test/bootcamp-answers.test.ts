@@ -9,6 +9,7 @@ import {
   answerTo,
   isEmptyAnswer,
   stageOfPosition,
+  tidyAnswer,
   withAnswer,
   type AnswerValue,
   type AnyAnswerValue,
@@ -122,5 +123,11 @@ describe("answers", () => {
     expect(value && isEmptyAnswer(value)).toBe(true);
     expect(isEmptyAnswer({ chips: [], text: "" })).toBe(true);
     expect(isEmptyAnswer({ text: "", hours: 0 })).toBe(false);
+  });
+
+  it("tells before saving that figures typed and cleared again leave nothing", () => {
+    expect(isEmptyAnswer(tidyAnswer("q21", { figures: [{ problemId: "p", times: null, per: "day", minutes: null, people: null }] }))).toBe(true);
+    expect(isEmptyAnswer(tidyAnswer("q1", { text: "  " }))).toBe(true);
+    expect(tidyAnswer("q1", { text: " Bread " })).toEqual({ text: "Bread" });
   });
 });

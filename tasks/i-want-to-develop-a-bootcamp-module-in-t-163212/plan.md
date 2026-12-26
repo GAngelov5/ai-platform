@@ -76,9 +76,9 @@ Details, acceptance criteria and checks are in `todo.md`, next to this file.
 - [x] Task 3: The 27 questions, and saving answers
 - [x] Task 4: Interview screen, with the text, choice and measure questions
 - [x] Task 5: Build the map from answers
-- [ ] Task 6: Inputs for stages 2–3 (teams, tools, things, connections)
-- [ ] Task 7: Inputs for stages 4–5 (process steps, problems)
-- [ ] Task 8: Draw the map beside the interview, with a list view
+- [x] Task 6: Inputs for stages 2–3 (teams, tools, things, connections)
+- [x] Task 7: Inputs for stages 4–5 (process steps, problems)
+- [x] Task 8: Draw the map beside the interview, with a list view
 
 **Checkpoint B:** all 27 questions can be answered in EN and БГ, and the map grows as they are. Human review of the interview and the map.
 

@@ -152,6 +152,9 @@ export type BootcampAnswers = z.infer<typeof BootcampAnswersSchema>;
 /** What a person answered (`answerTo(answers.q1)`); undefined when it was skipped, not known or not reached. */
 export const answerTo = <T>(answer: { state: "answered"; value: T } | { state: "skipped" | "unknown" } | undefined): T | undefined => (answer?.state === "answered" ? answer.value : undefined);
 
+/** The value as it would be stored: spaces trimmed, empty rows dropped. A value that doesn't fit is returned as it is. */
+export const tidyAnswer = (id: QuestionId, value: AnyAnswerValue): AnyAnswerValue => VALUES[id].safeParse(value).data ?? value;
+
 /** Nothing was typed, chosen or listed. */
 export const isEmptyAnswer = (value: AnyAnswerValue): boolean => Object.values(value).every((v) => v === "" || v === null || (Array.isArray(v) && v.length === 0));
 

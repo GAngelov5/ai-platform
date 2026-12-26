@@ -10,6 +10,7 @@ import {
   isQuestionId,
   QUESTION_IDS,
   questionOf,
+  tidyAnswer,
   type AnswerState,
   type AnyAnswerValue,
   type BootcampDetail,
@@ -19,6 +20,15 @@ import {
 import { useT } from "@platform/ui";
 import { buttonClass, primaryClass } from "../meetings/ui";
 import { ChipsTextInput, ChoiceTextInput, LeadInput, MeasureInput, TextInput } from "./inputs/BasicInputs";
+import { DuplicatesInput, ItemsInput, PerThingInput } from "./inputs/ChipsInput";
+import { ConnectionsInput } from "./inputs/ConnectionsInput";
+import { RecordsInput, UsageInput } from "./inputs/GridInput";
+import { TeamsInput } from "./inputs/ListInput";
+import { CausesInput, EffectsInput, FiguresInput, ProblemsInput } from "./inputs/ProblemsInput";
+import { RankInput } from "./inputs/RankInput";
+import { ApprovalsInput, StepPicker, StepsPicker } from "./inputs/StepPicker";
+import { StepsInput } from "./inputs/StepsInput";
+import { MapView } from "./MapView";
 import { StageBar } from "./StageBar";
 import type { Bootcamp, SaveResult } from "./useBootcamp";
 
@@ -32,14 +42,25 @@ const previousOf = (id: QuestionId): string | undefined => QUESTION_IDS[QUESTION
 /** Leaves the question on screen for another position, saving what was typed first. */
 type Leave = (to: string) => void;
 
-/** The interview: one question at a time. It opens where the person left it. */
-export function Interview({ bootcamp, detail }: { bootcamp: Bootcamp; detail: BootcampDetail }) {
-  const { position } = detail.bootcamp;
+/** Goes to another question from anywhere on the page, saving what was typed in the one on screen. */
+export function useGo(bootcamp: Bootcamp) {
   const leave = useRef<Leave | undefined>(undefined);
-  const id: QuestionId | undefined = position === "prep" ? "q1" : isQuestionId(position) ? position : undefined;
   const onLeave = useCallback((f: Leave | undefined) => {
     leave.current = f;
   }, []);
+  const go = (to: string) => {
+    if (leave.current) leave.current(to);
+    else void bootcamp.move(to);
+  };
+  return { go, onLeave };
+}
+
+/** The interview: one question at a time, with the map growing beside it. It opens where the person left it. */
+export function Interview({ bootcamp, detail, go, onLeave, visible }: { bootcamp: Bootcamp; detail: BootcampDetail; /** False while another tab is open. */ visible: boolean } & ReturnType<typeof useGo>) {
+  const { t } = useT();
+  const { position } = detail.bootcamp;
+  const [mapOpen, setMapOpen] = useState(false);
+  const id: QuestionId | undefined = position === "prep" ? "q1" : isQuestionId(position) ? position : undefined;
   // The focus follows the interview to the next question, but isn't taken when the page first opens.
   const shown = useRef(position);
   useEffect(() => {
@@ -47,14 +68,20 @@ export function Interview({ bootcamp, detail }: { bootcamp: Bootcamp; detail: Bo
     shown.current = position;
     document.getElementById(`question-${position}`)?.focus();
   }, [position]);
-  const go = (to: string) => {
-    if (leave.current) leave.current(to);
-    else void bootcamp.move(to);
-  };
   return (
     <div>
       <StageBar position={position} answers={detail.answers} onGo={go} />
+      <button type="button" aria-expanded={mapOpen} onClick={() => setMapOpen(!mapOpen)} className={`${buttonClass} mb-4 lg:hidden`}>
+        {t(mapOpen ? "bootcamp.hideMap" : "bootcamp.showMap")}
+      </button>
+      <div className="grid items-start gap-6 lg:grid-cols-2">
+        <div className="min-w-0">
       {id === undefined ? <Finished detail={detail} onBack={() => void bootcamp.move("q27")} /> : <Question key={`${id}-${bootcamp.loadKey}`} id={id} bootcamp={bootcamp} detail={detail} onLeave={onLeave} />}
+        </div>
+        <div className={`min-w-0 ${mapOpen ? "max-lg:order-first" : "max-lg:hidden"}`}>
+          {visible && <MapView map={detail.map} onQuestion={go} />}
+        </div>
+      </div>
     </div>
   );
 }
@@ -93,6 +120,11 @@ function Question(props: QuestionProps) {
   const { answers } = detail;
   const question = questionOf(id);
   const label = `question-${id}`;
+  const teams = answerTo(answers.q6)?.teams ?? [];
+  const systems = answerTo(answers.q7)?.items ?? [];
+  const things = answerTo(answers.q10)?.items ?? [];
+  const steps = answerTo(answers.q16)?.steps ?? [];
+  const problems = answerTo(answers.q20)?.problems ?? [];
   switch (id) {
     case "q1":
     case "q3":
@@ -106,11 +138,78 @@ function Question(props: QuestionProps) {
       return <AnswerForm {...props} saved={answers.q4} empty={{ choice: null, text: "" }} render={(p) => <ChoiceTextInput {...p} question={question} />} />;
     case "q5":
       return <AnswerForm {...props} saved={answers.q5} empty={{ measure: "", now: "", target: "" }} render={(p) => <MeasureInput {...p} />} />;
+    case "q6":
+      return <AnswerForm {...props} saved={answers.q6} empty={{ teams: [] }} render={(p) => <TeamsInput {...p} />} />;
+    case "q7":
+    case "q10":
+      return <AnswerForm {...props} saved={answers[id]} empty={{ items: [] }} render={(p) => <ItemsInput {...p} question={question} />} />;
+    case "q8":
+      return <AnswerForm {...props} saved={answers.q8} empty={{ uses: [] }} render={(p) => <UsageInput {...p} teams={teams} systems={systems} />} />;
+    case "q11":
+      return <AnswerForm {...props} saved={answers.q11} empty={{ records: [] }} render={(p) => <RecordsInput {...p} things={things} teams={teams} systems={systems} />} />;
+    case "q12":
+      return (
+        <AnswerForm
+          {...props}
+          saved={answers.q12}
+          empty={{ fields: [] }}
+          render={({ value, onChange, onGo }) => (
+            <PerThingInput question={question} things={things} onGo={onGo} rows={value.fields.map((r) => ({ thingId: r.thingId, items: r.fields }))} onChange={(rows) => onChange({ fields: rows.map((r) => ({ thingId: r.thingId, fields: r.items })) })} />
+          )}
+        />
+      );
+    case "q13":
+      return (
+        <AnswerForm
+          {...props}
+          saved={answers.q13}
+          empty={{ stages: [] }}
+          render={({ value, onChange, onGo }) => (
+            <PerThingInput question={question} things={things} onGo={onGo} rows={value.stages.map((r) => ({ thingId: r.thingId, items: r.stages }))} onChange={(rows) => onChange({ stages: rows.map((r) => ({ thingId: r.thingId, stages: r.items })) })} />
+          )}
+        />
+      );
+    case "q14":
+      return <AnswerForm {...props} saved={answers.q14} empty={{ links: [] }} render={(p) => <ConnectionsInput {...p} things={things} />} />;
+    case "q15":
+      return <AnswerForm {...props} saved={answers.q15} empty={{ thingIds: [], text: "" }} render={(p) => <DuplicatesInput {...p} question={question} things={things} />} />;
+    case "q16":
+      return <AnswerForm {...props} saved={answers.q16} empty={{ name: "", start: "", steps: [], receiver: "" }} render={(p) => <StepsInput {...p} teams={teams} things={things} />} />;
+    case "q17":
+      return <AnswerForm {...props} saved={answers.q17} empty={{ stepId: null, text: "" }} render={(p) => <StepPicker {...p} question={question} steps={steps} />} />;
+    case "q18":
+      return <AnswerForm {...props} saved={answers.q18} empty={{ stepIds: [], text: "" }} render={(p) => <StepsPicker {...p} question={question} steps={steps} />} />;
+    case "q19":
+      return <AnswerForm {...props} saved={answers.q19} empty={{ approvals: [] }} render={(p) => <ApprovalsInput {...p} question={question} steps={steps} />} />;
+    case "q20":
+      return <AnswerForm {...props} saved={answers.q20} empty={{ problems: [] }} render={(p) => <ProblemsInput {...p} />} />;
+    case "q21":
+      return <AnswerForm {...props} saved={answers.q21} empty={{ figures: [] }} render={(p) => <FiguresInput {...p} problems={problems} />} />;
+    case "q22":
+      return <AnswerForm {...props} saved={answers.q22} empty={{ effects: [] }} render={(p) => <EffectsInput {...p} question={question} problems={problems} />} />;
+    case "q23":
+      return <AnswerForm {...props} saved={answers.q23} empty={{ causes: [] }} render={(p) => <CausesInput {...p} problems={problems} />} />;
+    case "q24":
+      return <AnswerForm {...props} saved={answers.q24} empty={{ problemIds: [] }} render={(p) => <RankInput {...p} question={question} problems={problems} />} />;
     case "q26":
       return <AnswerForm {...props} saved={answers.q26} empty={{ text: "", hours: null }} render={(p) => <LeadInput {...p} />} />;
-    default:
-      return <AnswerForm {...props} saved={undefined} empty={{ text: "" }} render={() => null} />;
   }
+}
+
+/** Leaves the field being typed in, so that a name typed but not added yet is added. */
+const finishTyping = () => {
+  document.querySelector<HTMLInputElement>("input:focus")?.blur();
+};
+
+interface AnswerInputProps<V> {
+  value: V;
+  onChange: (value: V) => void;
+  onGo: (position: string) => void;
+}
+type RenderInput<V> = (props: AnswerInputProps<V>) => ReactNode;
+
+function AnswerInput<V>({ render, ...props }: AnswerInputProps<V> & { render: RenderInput<V> }) {
+  return render(props);
 }
 
 type Stored<V> = { state: "answered"; value: V } | { state: "skipped" | "unknown" } | undefined;
@@ -123,21 +222,28 @@ function AnswerForm<V extends AnyAnswerValue>({
   saved,
   empty,
   render,
-}: QuestionProps & { saved: Stored<V>; empty: V; render: (props: { value: V; onChange: (value: V) => void }) => ReactNode }) {
+}: QuestionProps & { saved: Stored<V>; empty: V; render: RenderInput<V> }) {
   const { t, lang } = useT();
   const question = questionOf(id);
   const before = answerTo<V>(saved) ?? empty;
   const [value, setValue] = useState<V>(before);
+  /** The value as of now; `value` is as of the last render, which a click can be ahead of. */
+  const latest = useRef(before);
+  const change = (next: V) => {
+    latest.current = next;
+    setValue(next);
+  };
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<Exclude<SaveResult, "saved"> | "empty">();
   /** What to do again when a save failed. */
   const [retry, setRetry] = useState<{ state: AnswerState; to: string }>();
 
-  const changed = JSON.stringify(value) !== JSON.stringify(before);
+  const isEmpty = () => isEmptyAnswer(tidyAnswer(id, latest.current));
+  const isChanged = () => JSON.stringify(latest.current) !== JSON.stringify(before);
   const send = async (state: AnswerState, to: string) => {
     setBusy(true);
     setProblem(undefined);
-    const result = await bootcamp.saveAnswer(id, state === "answered" ? { state, value } : { state }, to);
+    const result = await bootcamp.saveAnswer(id, state === "answered" ? { state, value: latest.current } : { state }, to);
     setBusy(false);
     if (result === "saved") return;
     setRetry({ state, to });
@@ -154,7 +260,8 @@ function AnswerForm<V extends AnyAnswerValue>({
   /** Leaving keeps what was typed; there is nothing to save when nothing changed. */
   const go = (to: string) => {
     if (busy) return;
-    void (changed && !isEmptyAnswer(value) ? send("answered", to) : move(to));
+    finishTyping();
+    void (isChanged() && !isEmpty() ? send("answered", to) : move(to));
   };
   const leaveNow = useEffectEvent(go);
   useEffect(() => {
@@ -165,8 +272,9 @@ function AnswerForm<V extends AnyAnswerValue>({
   const submit = (e: FormEvent) => {
     e.preventDefault();
     if (busy) return;
-    if (isEmptyAnswer(value)) setProblem("empty");
-    else void (changed || saved?.state !== "answered" ? send("answered", nextOf(id)) : move(nextOf(id)));
+    finishTyping();
+    if (isEmpty()) setProblem("empty");
+    else void (isChanged() || saved?.state !== "answered" ? send("answered", nextOf(id)) : move(nextOf(id)));
   };
   const previous = previousOf(id);
 
@@ -178,9 +286,10 @@ function AnswerForm<V extends AnyAnswerValue>({
       </h2>
       <WhyWeAsk question={question} />
       {saved !== undefined && saved.state !== "answered" && <p className="mb-3 text-[13.5px] text-muted">{t(saved.state === "skipped" ? "bootcamp.wasSkipped" : "bootcamp.wasUnknown")}</p>}
-      {render({ value, onChange: setValue })}
+      <AnswerInput render={render} value={value} onChange={change} onGo={go} />
       <Problem problem={problem} onRetry={retry && (() => void send(retry.state, retry.to))} onReload={bootcamp.reload} />
-      <div className="mt-6 flex flex-wrap items-center gap-2">
+      {/* Pressing a button leaves the focus where it is: a field that adds its text when left would move the button away under the pointer. */}
+      <div className="mt-6 flex flex-wrap items-center gap-2" onMouseDown={(e) => e.preventDefault()}>
         {previous !== undefined && (
           <button type="button" disabled={busy} onClick={() => go(previous)} className={buttonClass}>
             {t("bootcamp.back1")}

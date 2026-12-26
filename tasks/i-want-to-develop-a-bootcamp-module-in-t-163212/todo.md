@@ -89,39 +89,39 @@ Plan: `tasks/i-want-to-develop-a-bootcamp-module-in-t-163212/plan.md`. Spec: `sp
 **Files:** `apps/api/src/bootcamp-map.ts`, `apps/api/test/bootcamp-fixtures.ts` (new), `packages/contracts/src/bootcamp.ts`, `apps/api/src/bootcamp.service.ts`
 **Scope:** M
 
-- [ ] ### Task 6: Inputs for stages 2–3
+- [x] ### Task 6: Inputs for stages 2–3
 **Description:** List with numbers (6), chips with own entries (7, 10, 12, 15), grids (8, 11), ordered chips (13) and the sentence builder (14).
 **Acceptance criteria:**
-- [ ] Questions 6–8 and 10–15 can be answered, and reopening them shows the saved answer.
-- [ ] Later questions offer what was entered earlier. If the earlier question was skipped, the input says so and links to it.
-- [ ] Items can be reordered with buttons, not only by dragging. Every control has a label.
+- [x] Questions 6–8 and 10–15 can be answered, and reopening them shows the saved answer.
+- [x] Later questions offer what was entered earlier. If the earlier question was skipped, the input says so and links to it.
+- [x] Items can be reordered with buttons, not only by dragging. Every control has a label.
 **Verification:**
-- [ ] Playwright: complete stages 2–3 and check the map returned by the API.
+- [x] Playwright: complete stages 2–3 and check the map returned by the API.
 **Dependencies:** 4, 5
 **Files:** `apps/web/app/bootcamp/inputs/ChipsInput.tsx`, `ListInput.tsx`, `GridInput.tsx`, `ConnectionsInput.tsx` (new), `Interview.tsx`
 **Scope:** M
 
-- [ ] ### Task 7: Inputs for stages 4–5
+- [x] ### Task 7: Inputs for stages 4–5
 **Description:** Process step cards (16), picking steps (17–19), problem cards (20), figures (21), results and causes (22–23), and the ranking (24).
 **Acceptance criteria:**
-- [ ] Questions 16–24 can be answered. At most 7 problems can be added, and questions 21–24 show those same problems.
-- [ ] "How often" accepts per day, week or month. Each figure can be left empty, which is not the same as 0.
-- [ ] No question shows only Skip any more.
+- [x] Questions 16–24 can be answered. At most 7 problems can be added, and questions 21–24 show those same problems.
+- [x] "How often" accepts per day, week or month. Each figure can be left empty, which is not the same as 0.
+- [x] No question shows only Skip any more.
 **Verification:**
-- [ ] Playwright: complete stages 4–5, then reopen question 21 and check its figures.
+- [x] Playwright: complete stages 4–5, then reopen question 21 and check its figures.
 **Dependencies:** 6
 **Files:** `apps/web/app/bootcamp/inputs/StepsInput.tsx`, `StepPicker.tsx`, `ProblemsInput.tsx`, `RankInput.tsx` (new), `Interview.tsx`
 **Scope:** M
 
-- [ ] ### Task 8: Draw the map beside the interview
+- [x] ### Task 8: Draw the map beside the interview
 **Description:** The SVG map with a pure layout function, item details, and the same content as a list. Read-only for now.
 **Acceptance criteria:**
-- [ ] The map updates after each Continue and shows the number of things and links. On narrow screens it opens with "Show map".
-- [ ] Selecting an item shows its details, connections and source answers. The list view offers the same with the keyboard.
-- [ ] 60 items don't overlap, and items keep their column when others are added. Suggested items differ by more than colour.
+- [x] The map updates after each Continue and shows the number of things and links. On narrow screens it opens with "Show map".
+- [x] Selecting an item shows its details, connections and source answers. The list view offers the same with the keyboard.
+- [x] 60 items don't overlap, and items keep their column when others are added. Suggested items differ by more than colour.
 **Verification:**
-- [ ] `node --test`: layout with 0, 1 and 60 items and with a circular link.
-- [ ] Manual: long Bulgarian names, a narrow window and 200% zoom.
+- [x] `node --test`: layout with 0, 1 and 60 items and with a circular link.
+- [x] Manual: long Bulgarian names, a narrow window and 200% zoom.
 **Dependencies:** 5 (7 for the full manual check)
 **Files:** `apps/web/app/bootcamp/mapLayout.ts`, `MapView.tsx`, `MapList.tsx`, `ItemDetails.tsx` (new), `[id]/page.tsx`
 **Scope:** M

@@ -144,7 +144,7 @@ const DEFINITIONS = {
     method: "domain",
     text: { en: "What do you keep records of?", bg: "За какво водите записи?" },
     why: { en: "These are the things your business really works with. They become the centre of the map.", bg: "Това са нещата, с които бизнесът ви реално работи. Те стават центърът на картата." },
-    chips: texts(["Customers", "Клиенти"], ["Orders", "Поръчки"], ["Products", "Продукти"], ["Offers", "Оферти"], ["Invoices", "Фактури"], ["Deliveries", "Доставки"], ["Suppliers", "Доставчици"], ["Projects", "Проекти"], ["Contracts", "Договори"], ["Complaints", "Рекламации"], ["Machines", "Машини"], ["Employees", "Служители"]),
+    chips: texts(["Customer", "Клиент"], ["Order", "Поръчка"], ["Product", "Продукт"], ["Offer", "Оферта"], ["Invoice", "Фактура"], ["Delivery", "Доставка"], ["Supplier", "Доставчик"], ["Project", "Проект"], ["Contract", "Договор"], ["Complaint", "Рекламация"], ["Machine", "Машина"], ["Employee", "Служител"]),
   },
   q11: {
     type: "records",

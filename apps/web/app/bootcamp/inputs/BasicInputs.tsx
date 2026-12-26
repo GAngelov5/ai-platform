@@ -62,7 +62,7 @@ export function Chips({ options, value, onChange, label, max = 20 }: { options: 
         ))}
       </div>
       <div className="flex max-w-[420px] gap-2">
-        <input maxLength={60} value={own} onChange={(e) => setOwn(e.target.value)} onKeyDown={onEnter(add)} aria-label={t("bootcamp.addOwn")} placeholder={t("bootcamp.addOwn")} className={inputClass} />
+        <input maxLength={60} value={own} onChange={(e) => setOwn(e.target.value)} onKeyDown={onEnter(add)} onBlur={add} aria-label={t("bootcamp.addOwn")} placeholder={t("bootcamp.addOwn")} className={inputClass} />
         <button type="button" onClick={add} disabled={own.trim() === "" || full} className={buttonClass}>
           {t("bootcamp.add")}
         </button>

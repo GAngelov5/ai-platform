@@ -172,3 +172,4 @@ const FURNITURE = {
 export const bakery = (): BootcampAnswers => answered(BAKERY);
 export const furniture = (): BootcampAnswers => answered(FURNITURE);
 export const BAKERY_VALUES: AllAnswers = BAKERY;
+export const FURNITURE_VALUES: AllAnswers = FURNITURE;

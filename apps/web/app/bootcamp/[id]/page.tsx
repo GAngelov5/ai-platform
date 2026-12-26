@@ -2,12 +2,13 @@
 
 import { useEffect } from "react";
 import Link from "next/link";
-import { useParams, useSearchParams } from "next/navigation";
+import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { useT } from "@platform/ui";
 import { useSession } from "../../../lib/useSession";
 import { Header } from "../../Header";
 import { buttonClass } from "../../meetings/ui";
-import { Interview } from "../Interview";
+import { Interview, useGo } from "../Interview";
+import { MapView } from "../MapView";
 import { useBootcamp } from "../useBootcamp";
 
 const TABS = ["preparation", "interview", "map", "plan"] as const;
@@ -22,6 +23,12 @@ export default function BootcampPage() {
   const tab: Tab = TABS.find((x) => x === wanted) ?? "interview";
   const bootcamp = useBootcamp(me ? id : undefined);
   const { detail, missing, unreachable } = bootcamp;
+  const moves = useGo(bootcamp);
+  const router = useRouter();
+  const openQuestion = (position: string) => {
+    moves.go(position);
+    router.push(`/bootcamp/${id}?tab=interview`);
+  };
 
   useEffect(() => {
     if (me === null) window.location.href = "/";
@@ -44,9 +51,10 @@ export default function BootcampPage() {
             <Tabs id={id} current={tab} />
             {/* Kept while another tab is open, so a half-typed answer isn't lost. */}
             <div hidden={tab !== "interview"}>
-              <Interview bootcamp={bootcamp} detail={detail} />
+              <Interview bootcamp={bootcamp} detail={detail} visible={tab === "interview"} {...moves} />
             </div>
-            {tab !== "interview" && <p className="text-muted">{t("bootcamp.soon")}</p>}
+            {tab === "map" && <MapView wide map={detail.map} onQuestion={openQuestion} />}
+            {(tab === "preparation" || tab === "plan") && <p className="text-muted">{t("bootcamp.soon")}</p>}
           </>
         )}
       </main>
