@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type FocusEvent } from "react";
+import { useRef, useState, type FocusEvent } from "react";
 import type { AnswerValue } from "@platform/contracts";
 import { useT } from "@platform/ui";
 import { buttonClass, inputClass, newId } from "../../meetings/ui";
@@ -39,16 +39,19 @@ export function ConnectionsInput({ things, value, onChange, onGo }: InputProps<A
   const { t } = useT();
   const [first, second] = things;
   const blank = (): Link => ({ id: newId(), fromId: first?.id ?? "", fromMany: false, verb: "", toId: second?.id ?? first?.id ?? "", toMany: true });
+  /** A new sentence, or a saved one being changed; that one stays in the answer until its change replaces it. */
   const [draft, setDraft] = useState<Link>(blank);
+  const verb = useRef<HTMLInputElement>(null);
   if (first === undefined) return <NeedsEarlier ids={["q10"]} onGo={onGo} />;
 
   const name = (id: string) => things.find((x) => x.id === id)?.name;
   // Things removed since take their sentences with them.
   const links = value.links.filter((l) => name(l.fromId) !== undefined && name(l.toId) !== undefined);
-  const full = links.length >= MAX_LINKS;
+  const changing = links.some((l) => l.id === draft.id);
+  const full = links.length >= MAX_LINKS && !changing;
   const add = () => {
     if (draft.verb.trim() === "" || full) return;
-    onChange({ links: [...links, draft] });
+    onChange({ links: changing ? links.map((l) => (l.id === draft.id ? draft : l)) : [...links, draft] });
     setDraft(blank());
   };
   /** A finished sentence is kept when the person moves on without pressing Add. */
@@ -68,14 +71,22 @@ export function ConnectionsInput({ things, value, onChange, onGo }: InputProps<A
                 type="button"
                 onClick={() => {
                   setDraft(l);
-                  onChange({ links: links.filter((x) => x.id !== l.id) });
+                  verb.current?.focus();
                 }}
                 aria-label={t("bootcamp.changeNamed", { name: sentence(l) })}
                 className={buttonClass}
               >
                 {t("bootcamp.change")}
               </button>
-              <button type="button" onClick={() => onChange({ links: links.filter((x) => x.id !== l.id) })} aria-label={t("bootcamp.removeNamed", { name: sentence(l) })} className={buttonClass}>
+              <button
+                type="button"
+                onClick={() => {
+                  if (draft.id === l.id) setDraft(blank());
+                  onChange({ links: links.filter((x) => x.id !== l.id) });
+                }}
+                aria-label={t("bootcamp.removeNamed", { name: sentence(l) })}
+                className={buttonClass}
+              >
                 ✕
               </button>
             </li>
@@ -87,11 +98,11 @@ export function ConnectionsInput({ things, value, onChange, onGo }: InputProps<A
           <legend className="px-1 text-[13px] font-semibold text-ink-2">{t("bootcamp.newSentence")}</legend>
           <HowMany label={t("bootcamp.howManyFrom")} many={draft.fromMany} onChange={(fromMany) => setDraft({ ...draft, fromMany })} />
           <ThingPicker label={t("bootcamp.from")} things={things} value={draft.fromId} onChange={(fromId) => setDraft({ ...draft, fromId })} />
-          <input aria-label={t("bootcamp.verb")} placeholder={t("bootcamp.verbExample")} maxLength={60} value={draft.verb} onChange={(e) => setDraft({ ...draft, verb: e.target.value })} onKeyDown={onEnter(add)} className={`${inputClass} !w-[170px]`} />
+          <input ref={verb} aria-label={t("bootcamp.verb")} placeholder={t("bootcamp.verbExample")} maxLength={60} value={draft.verb} onChange={(e) => setDraft({ ...draft, verb: e.target.value })} onKeyDown={onEnter(add)} className={`${inputClass} !w-[170px]`} />
           <HowMany label={t("bootcamp.howManyTo")} many={draft.toMany} onChange={(toMany) => setDraft({ ...draft, toMany })} />
           <ThingPicker label={t("bootcamp.to")} things={things} value={draft.toId} onChange={(toId) => setDraft({ ...draft, toId })} />
           <button type="button" onClick={add} disabled={draft.verb.trim() === ""} className={buttonClass}>
-            {t("bootcamp.add")}
+            {t(changing ? "bootcamp.edit.save" : "bootcamp.add")}
           </button>
         </fieldset>
       )}

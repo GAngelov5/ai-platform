@@ -213,9 +213,9 @@ function Question(props: QuestionProps) {
   }
 }
 
-/** Leaves the field being typed in, so that a name typed but not added yet is added. */
+/** Leaves the field in use, also a dropdown, so that what isn't added yet is added. */
 const finishTyping = () => {
-  document.querySelector<HTMLInputElement>("input:focus")?.blur();
+  document.querySelector<HTMLElement>("input:focus, select:focus")?.blur();
 };
 
 interface AnswerInputProps<V> {

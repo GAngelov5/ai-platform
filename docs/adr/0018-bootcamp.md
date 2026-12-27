@@ -26,6 +26,10 @@ The full requirements are in
 - `revision` counts what people save. A save with an old revision gets 409
   `bootcamp_conflict`. Background jobs don't raise it, so a finished job
   never causes a conflict for the person typing.
+- A browser tab bases its saves on the revision it loaded or saved last.
+  What it sees while a job runs changes neither that nor the question it
+  shows, so another tab's save leads to a conflict message and is never
+  overwritten.
 - Estimates are saved with the plan's `writtenAt`. If the plan was written
   again since, they get the same 409, so they can't land on other
   improvements.
