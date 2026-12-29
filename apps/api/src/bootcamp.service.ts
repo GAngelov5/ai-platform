@@ -3,6 +3,7 @@ import {
   answerTo,
   BOOTCAMP_STAGES,
   BootcampAnswersSchema,
+  BootcampJobStatusSchema,
   BootcampPositionSchema,
   cleanText,
   EMPTY_ADJUSTMENTS,
@@ -25,7 +26,7 @@ import {
   type SaveAnswerRequest,
   type UpdateBootcampRequest,
 } from "@platform/contracts";
-import type { BootcampPatch, BootcampRow, Repositories } from "@platform/database";
+import type { BootcampListRow, BootcampPatch, BootcampRow, Repositories } from "@platform/database";
 import { NotFoundOrForbiddenError, type TrustedContext } from "@platform/security";
 import { analyseStage, type Analysis } from "./bootcamp-analysis.js";
 import { draftFromNotes, type Draft } from "./bootcamp-drafts.js";
@@ -33,13 +34,13 @@ import { fits, MAX_MAP_EDITS, MAX_MAP_ITEMS, MAX_MAP_LINKS, withEdit } from "./b
 import { BootcampModelError } from "./bootcamp-model.js";
 import { problemsOf, writePlan } from "./bootcamp-plan.js";
 import { bootcampReport } from "./bootcamp-report.js";
-import { answersOf, basisOf, draftsOf, editsOf, followUpsOf, jobNow, mapOf, planOf, preparationOf, reviewed, reviewOf, reviewsOf, stageBasis, withAnalysis, withReview, type StoredPlan, type StoredReview } from "./bootcamp-state.js";
+import { answersOf, basisOf, draftsOf, editsOf, followUpsOf, jobNow, mapOf, planOf, preparationOf, reviewed, reviewOf, reviewsOf, stageBasis, withAnalysis, withReview, type JobState, type StoredPlan, type StoredReview } from "./bootcamp-state.js";
 import type { Logger } from "./logger.js";
 
 /** A refusal to show the person, in plain words; it never repeats what they typed. */
 export class BootcampError extends Error {
   constructor(
-    readonly code: "conflict" | "empty_answer" | "not_finished" | "no_plan" | "bad_edit" | "map_full" | "notes_empty" | "notes_too_long",
+    readonly code: "conflict" | "empty_answer" | "not_finished" | "no_plan" | "bad_edit" | "map_full" | "notes_empty" | "notes_too_long" | "already_preparing",
     message: string,
   ) {
     super(message);
@@ -61,6 +62,8 @@ function withAnyAnswer(row: BootcampRow, id: string, { state, value }: SaveAnswe
 
 /** The last stage: its follow-ups come before the plan. */
 const LAST_STAGE = 6;
+/** How many jobs of one person may ask the model at once: as many as one bootcamp has (six stages, the drafts and the plan). */
+const MAX_JOBS_PER_PERSON = 8;
 /** The jobs a change started; they run once it is saved. */
 interface Started {
   review?: BootcampStage;
@@ -78,6 +81,8 @@ interface Started {
 export class BootcampService {
   /** The jobs running in this process, so that tests can wait for them. */
   readonly running = new Set<Promise<void>>();
+  /** How many jobs are asking the model now, by person. */
+  private readonly asking = new Map<string, number>();
   /** After this long a job was cut off: two tries of the model, and a minute to spare. */
   private readonly staleMs: number;
 
@@ -90,14 +95,14 @@ export class BootcampService {
     return !this.deps.model.descriptor.provider.startsWith("fake");
   }
 
-  private toView(r: BootcampRow): BootcampView {
+  private toView(r: Omit<BootcampListRow, "planStatus" | "planStartedAt">, plan: JobState): BootcampView {
     return {
       id: r.id,
       name: r.name,
       language: r.language,
       position: BootcampPositionSchema.catch("q1").parse(r.currentQuestion),
       finished: r.status === "finished",
-      planStatus: jobNow(planOf(r), this.staleMs).status,
+      planStatus: jobNow(plan, this.staleMs).status,
       revision: r.revision,
       createdAt: r.createdAt.toISOString(),
       updatedAt: r.updatedAt.toISOString(),
@@ -111,7 +116,7 @@ export class BootcampService {
       const review = jobNow(stored, this.staleMs);
       return { stage: review.stage, status: review.status, error: review.error, followUps: review.followUps, suggested: review.suggestions.map((s) => s.id) };
     });
-    return { bootcamp: this.toView(r), answers: answersOf(r), map: mapOf(r), plan, reviews, preparation: this.toPreparation(r) };
+    return { bootcamp: this.toView(r, planOf(r)), answers: answersOf(r), map: mapOf(r), plan, reviews, preparation: this.toPreparation(r) };
   }
 
   private toPreparation(r: BootcampRow): BootcampDetail["preparation"] {
@@ -138,7 +143,7 @@ export class BootcampService {
 
   async list(ctx: TrustedContext): Promise<BootcampView[]> {
     const rows = await this.deps.repos.bootcamps.listForOwner(ctx.customerId, ctx.principalId);
-    return rows.map((r) => this.toView(r));
+    return rows.map((r) => this.toView(r, { status: BootcampJobStatusSchema.parse(r.planStatus ?? "none"), error: null, startedAt: r.planStartedAt }));
   }
 
   async create(ctx: TrustedContext, req: CreateBootcampRequest): Promise<BootcampDetail> {
@@ -200,12 +205,16 @@ export class BootcampService {
 
   // ---- Preparation ---------------------------------------------------------------------------
 
-  /** Keeps the notes and drafts answers from them. Notes sent while that is going on replace the ones before. */
+  /** Keeps the notes and drafts answers from them. Refused while that is going on: every start asks the model. */
   async prepare(ctx: TrustedContext, id: string, pasted: string): Promise<BootcampDetail> {
     const notes = cleanText(pasted).trim();
     if (notes === "") throw new BootcampError("notes_empty", "Paste some notes first.");
     if (notes.length > MAX_NOTES) throw notesTooLong();
-    const row = await this.change(ctx, id, (current) => ({ preparation: this.claimed({ ...preparationOf(current), notes }) }));
+    const row = await this.change(ctx, id, (current) => {
+      const preparation = jobNow(preparationOf(current), this.staleMs);
+      if (preparation.status === "pending") throw new BootcampError("already_preparing", "Your earlier notes are still being read. Send these when that is done.");
+      return { preparation: this.claimed({ ...preparation, notes }) };
+    });
     this.runPreparation(ctx, row);
     return this.toDetail(row);
   }
@@ -233,7 +242,7 @@ export class BootcampService {
       let drafts: Draft[] | undefined;
       let failure: BootcampModelError | undefined;
       try {
-        drafts = await draftFromNotes({ model: this.deps.model, notes, answers: answersOf(claim), language: claim.language });
+        drafts = await this.inTurn(ctx, () => draftFromNotes({ model: this.deps.model, notes, answers: answersOf(claim), language: claim.language }));
       } catch (error) {
         failure = error instanceof BootcampModelError ? error : new BootcampModelError("unavailable");
       }
@@ -273,7 +282,7 @@ export class BootcampService {
       let found: Analysis | undefined;
       let failure: BootcampModelError | undefined;
       try {
-        found = await analyseStage({ model: this.deps.model, stage, answers: answersOf(claim), map: mapOf(claim), language: claim.language, asked: followUpsOf(claim) });
+        found = await this.inTurn(ctx, () => analyseStage({ model: this.deps.model, stage, answers: answersOf(claim), map: mapOf(claim), language: claim.language, asked: followUpsOf(claim) }));
       } catch (error) {
         failure = error instanceof BootcampModelError ? error : new BootcampModelError("unavailable");
       }
@@ -352,7 +361,7 @@ export class BootcampService {
       let result: Partial<StoredPlan>;
       let failure: BootcampModelError | undefined;
       try {
-        const content = await writePlan({ model: this.deps.model, answers, map: mapOf(claim), language: claim.language, followUps: followUpsOf(claim), drafts: draftsOf(claim) });
+        const content = await this.inTurn(ctx, () => writePlan({ model: this.deps.model, answers, map: mapOf(claim), language: claim.language, followUps: followUpsOf(claim), drafts: draftsOf(claim) }));
         result = { status: "ready", content, basis: basisOf(claim), adjustments: EMPTY_ADJUSTMENTS, writtenAt: new Date().toISOString() };
       } catch (error) {
         failure = error instanceof BootcampModelError ? error : new BootcampModelError("unavailable");
@@ -382,6 +391,21 @@ export class BootcampService {
   }
 
   // ---- Background jobs -----------------------------------------------------------------------
+
+  /** Lets a job ask the model, unless too many of this person's are asking it already: it then fails as "busy" and can be tried again. */
+  private async inTurn<T>(ctx: TrustedContext, ask: () => Promise<T>): Promise<T> {
+    const person = JSON.stringify([ctx.customerId, ctx.principalId]);
+    const others = this.asking.get(person) ?? 0;
+    if (others >= MAX_JOBS_PER_PERSON) throw new BootcampModelError("busy");
+    this.asking.set(person, others + 1);
+    try {
+      return await ask();
+    } finally {
+      const left = (this.asking.get(person) ?? 1) - 1;
+      if (left === 0) this.asking.delete(person);
+      else this.asking.set(person, left);
+    }
+  }
 
   /** Writes a job's result; the bootcamp may have been deleted meanwhile. */
   private finish(ctx: TrustedContext, id: string, change: (row: BootcampRow) => BootcampPatch | undefined): Promise<BootcampRow | undefined> {

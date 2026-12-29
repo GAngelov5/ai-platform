@@ -128,10 +128,15 @@ describe("what is typed stays out of the log and the audit records", () => {
   ])("when the model %s", async (_how, broken) => {
     const d = await markedEverywhere();
     const path = `/api/bootcamps/${d.bootcamp.id}`;
+    // Notes are only sent to the model while there are open questions, so they need a bootcamp without answers.
+    const { id: open } = ok(await alice.req("POST", "/api/bootcamps", { name: `Open ${MARKER}`, language: "en" })).detail.bootcamp;
     const works = model.reply;
     model.reply = broken;
+    model.calls.length = 0;
     try {
-      ok(await alice.req("POST", `${path}/preparation`, `${NOTES}\n${MARKER} again`));
+      ok(await alice.req("POST", `/api/bootcamps/${open}/preparation`, `${NOTES}\n${MARKER} again`));
+      await finished(api);
+      expect(model.calls[0]?.messages[0]?.content).toContain(`${MARKER} again`);
       ok(await alice.req("PUT", `${path}/answers/q9`, { revision: d.bootcamp.revision, state: "answered", value: { text: `${MARKER} changed` } }));
       ok(await alice.req("POST", `${path}/stages/2/analysis`));
       ok(await alice.req("POST", `${path}/plan`));
@@ -140,7 +145,7 @@ describe("what is typed stays out of the log and the audit records", () => {
       model.reply = works;
     }
     const after = await read(d.bootcamp.id);
-    expect([after.reviews[1]?.status, after.plan.status]).toEqual(["failed", "failed"]);
+    expect([(await read(open)).preparation.status, after.reviews[1]?.status, after.plan.status]).toEqual(["failed", "failed", "failed"]);
     await expectNoTrace();
   });
 

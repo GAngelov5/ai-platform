@@ -88,8 +88,13 @@ The full requirements are in
 - A job saves its result only if it is still the current one.
 - A job cut off by a restart is reported as `interrupted` after twice the
   model timeout plus a minute. The person can then try again.
-- Failures have five reasons: `fake_model`, `timeout`, `unavailable`,
-  `unusable` and `interrupted`. The development fake model is never asked.
+- Failures have six reasons: `fake_model`, `timeout`, `unavailable`,
+  `unusable`, `interrupted` and `busy`. The development fake model is never
+  asked.
+- Each kind of job runs once at a time in a bootcamp; new notes are refused
+  while the earlier ones are read. At most 8 jobs of one person ask the
+  model at once, as many as one bootcamp has. A job over that fails as
+  `busy`, and the person can try again. The count is per API process.
 - The interview never waits for a job, except that the last stage is
   reviewed before the plan. The plan starts by itself when that review
   leaves nothing to answer, or fails.

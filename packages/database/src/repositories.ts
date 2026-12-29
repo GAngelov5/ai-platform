@@ -27,6 +27,8 @@ import {
 export type MeetingCaptureRow = typeof meetingCaptures.$inferSelect;
 
 export type BootcampRow = typeof bootcamps.$inferSelect;
+/** A bootcamp in the list: without its notes, answers, map and plan, which can be large. */
+export type BootcampListRow = Pick<BootcampRow, "id" | "name" | "language" | "currentQuestion" | "status" | "revision" | "createdAt" | "updatedAt"> & { planStatus: string | null; planStartedAt: string | null };
 /** The fields of a bootcamp that change after it is created. */
 export type BootcampPatch = Partial<Pick<BootcampRow, "name" | "currentQuestion" | "status" | "revision" | "preparation" | "answers" | "followUps" | "map" | "plan">>;
 
@@ -694,10 +696,21 @@ export function createRepositories(db: Database) {
         if (created === undefined) throw new BootcampStorageError("create");
         return created;
       },
-      async listForOwner(customerId: string, principalId: string, limit = 200): Promise<BootcampRow[]> {
+      async listForOwner(customerId: string, principalId: string, limit = 200): Promise<BootcampListRow[]> {
         return withoutValues("list", () =>
           db
-            .select()
+            .select({
+              id: bootcamps.id,
+              name: bootcamps.name,
+              language: bootcamps.language,
+              currentQuestion: bootcamps.currentQuestion,
+              status: bootcamps.status,
+              revision: bootcamps.revision,
+              createdAt: bootcamps.createdAt,
+              updatedAt: bootcamps.updatedAt,
+              planStatus: sql<string | null>`${bootcamps.plan}->>'status'`,
+              planStartedAt: sql<string | null>`${bootcamps.plan}->>'startedAt'`,
+            })
             .from(bootcamps)
             .where(and(eq(bootcamps.customerId, customerId), eq(bootcamps.principalId, principalId)))
             .orderBy(desc(bootcamps.createdAt))

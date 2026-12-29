@@ -179,6 +179,65 @@ describe("preparation in the API", () => {
     expect(drafted(await read(id))).toEqual(["q1"]);
   });
 
+  /** Holds every preparation until `release`. */
+  const hold = () => {
+    const held: (() => void)[] = [];
+    prepared = () =>
+      new Promise((resolve) => {
+        held.push(() => resolve(reply(ALL)()));
+      });
+    return () => {
+      prepared = reply(ALL);
+      for (const go of held) go();
+    };
+  };
+
+  it("refuses new notes while the earlier ones are read, also many at once, and asks the model once", async () => {
+    const release = hold();
+    const id = await create();
+    const sent = await Promise.all(Array.from({ length: 5 }, (_, i) => prepare(id, `${NOTES} ${i}`)));
+    expect(sent.map((r) => r.status).toSorted((a, b) => a - b)).toEqual([202, 409, 409, 409, 409]);
+    expect(sent.flatMap((r) => (r.status === 409 ? [reasonOf(r)] : []))).toEqual(Array.from({ length: 4 }, () => "bootcamp_already_preparing"));
+    release();
+    await finished(api);
+    expect(model.calls).toHaveLength(1);
+    // The notes that were taken are the ones that stay; then new ones are welcome again.
+    const taken = sent.findIndex((r) => r.status === 202);
+    expect((await alice.req("GET", `/api/bootcamps/${id}/preparation`)).json).toEqual({ notes: `${NOTES} ${taken}` });
+    expect((await prepare(id)).status).toBe(202);
+  });
+
+  it("notes can be sent again after a restart cut the reading off", async () => {
+    const id = await withDrafts();
+    await db.execute(`update bootcamps set preparation = preparation || '{"status":"pending","startedAt":"2020-01-01T00:00:00.000Z"}' where id = '${id}'`);
+    expect((await read(id)).preparation).toMatchObject({ status: "failed", error: "interrupted" });
+    expect((await prepare(id)).status).toBe(202);
+    await finished(api);
+    expect((await read(id)).preparation.status).toBe("ready");
+  });
+
+  it("lets one person's jobs ask the model 8 at a time; one more says busy, others aren't affected, and it can be tried again", async () => {
+    const release = hold();
+    const bob = await api.as("bob");
+    const ids = await Promise.all(Array.from({ length: 9 }, () => create()));
+    const sent = await Promise.all(ids.map((id) => prepare(id)));
+    expect(sent.map((r) => r.status)).toEqual(ids.map(() => 202));
+    const states = async () => (await Promise.all(ids.map(read))).map((d) => d.preparation);
+    await expect.poll(async () => (await states()).filter((p) => p.status === "failed").map((p) => p.error)).toEqual(["busy"]);
+    expect(model.calls).toHaveLength(8);
+    const bobs = await create(bob);
+    expect((await prepare(bobs, NOTES, bob)).status).toBe(202);
+    await expect.poll(() => model.calls.length).toBe(9);
+    release();
+    await finished(api);
+
+    const refused = ids[(await states()).findIndex((p) => p.status === "failed")] ?? "";
+    expect((await read(refused)).preparation.hasNotes).toBe(true);
+    await prepare(refused);
+    await finished(api);
+    expect((await states()).map((p) => p.status)).toEqual(ids.map(() => "ready"));
+  });
+
   it("takes 50,000 Bulgarian characters, and no more", async () => {
     const id = await create();
     prepared = reply([]);

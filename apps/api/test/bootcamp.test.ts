@@ -54,6 +54,25 @@ describe("starting, renaming and deleting a bootcamp", () => {
     expect((await alice.req("DELETE", `/api/bootcamps/${bootcamp.id}`)).status).toBe(404);
   });
 
+  it("lists where each plan is, without loading notes, answers, maps and plans", async () => {
+    const alice = await api.as("alice");
+    const b = await create(alice);
+    const listed = async () => z.array(BootcampViewSchema).parse((await alice.req("GET", "/api/bootcamps")).json).find((x) => x.id === b.id)?.planStatus;
+    const setPlan = (plan: { status: string; startedAt: string }) => db.execute(`update bootcamps set answers = '{}', plan = '${JSON.stringify(plan)}' where id = '${b.id}'`);
+    expect(await listed()).toBe("none");
+    await setPlan({ status: "pending", startedAt: new Date().toISOString() });
+    expect(await listed()).toBe("pending");
+    // Cut off by a restart long ago.
+    await setPlan({ status: "pending", startedAt: "2020-01-01T00:00:00.000Z" });
+    expect(await listed()).toBe("failed");
+    await setPlan({ status: "ready", startedAt: "2020-01-01T00:00:00.000Z" });
+    expect(await listed()).toBe("ready");
+
+    const [row] = await createRepositories(db).bootcamps.listForOwner("cust_demo", "alice", 1);
+    expect(Object.keys(row ?? {}).toSorted()).toEqual(["createdAt", "currentQuestion", "id", "language", "name", "planStartedAt", "planStatus", "revision", "status", "updatedAt"]);
+    await alice.req("DELETE", `/api/bootcamps/${b.id}`);
+  });
+
   it("refuses a save based on an old revision and keeps the newer one", async () => {
     const alice = await api.as("alice");
     const b = await create(alice);

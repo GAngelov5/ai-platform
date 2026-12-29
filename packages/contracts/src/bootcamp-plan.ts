@@ -84,8 +84,8 @@ export const PlanAdjustmentsSchema = z.strictObject({
 export type PlanAdjustments = z.infer<typeof PlanAdjustmentsSchema>;
 export const EMPTY_ADJUSTMENTS: PlanAdjustments = { problems: {}, improvements: {}, costPerHour: null };
 
-/** Why a job of the model failed: the development model can't do it, it took too long, didn't answer, answered nonsense, or was cut off by a restart. */
-export const BOOTCAMP_JOB_ERRORS = ["fake_model", "timeout", "unavailable", "unusable", "interrupted"] as const;
+/** Why a job of the model failed: the development model can't do it, it took too long, didn't answer, answered nonsense, was cut off by a restart, or the person has too many jobs at once. */
+export const BOOTCAMP_JOB_ERRORS = ["fake_model", "timeout", "unavailable", "unusable", "interrupted", "busy"] as const;
 export const BootcampJobErrorSchema = z.enum(BOOTCAMP_JOB_ERRORS);
 export type BootcampJobError = z.infer<typeof BootcampJobErrorSchema>;
 
