@@ -1,5 +1,17 @@
 import { z } from "zod";
 
+export * from "./bootcamp-base.js";
+export * from "./bootcamp-questions.js";
+export * from "./bootcamp-answers.js";
+export * from "./bootcamp-map.js";
+export * from "./bootcamp-plan.js";
+export * from "./bootcamp-impact.js";
+export * from "./bootcamp-analysis.js";
+export * from "./bootcamp-preparation.js";
+export * from "./bootcamp-format.js";
+export * from "./bootcamp-export.js";
+export * from "./bootcamp.js";
+
 /**
  * Runtime-validated contracts shared by the API, web client, agents and adapters.
  * Request schemas are strict: unknown keys (for example a client-supplied
@@ -216,6 +228,8 @@ export const PublicConfigSchema = z.strictObject({
   modelMode: z.enum(["local", "hybrid"]).optional(),
   /** "oidc": sign in with the company identity provider; "dev": synthetic test users. */
   authMode: z.enum(["dev", "oidc"]).optional(),
+  /** Bootcamp (the guided interview, business map and plan) is offered; on unless the deployment turns it off. */
+  bootcampEnabled: z.boolean().optional(),
   /** Meetings can be transcribed (an upload service or a notetaker bot is configured): the Meetings page is offered. */
   meetingsEnabled: z.boolean().optional(),
   /** Recordings can be uploaded and transcribed. */

@@ -523,6 +523,39 @@ export const oauthStates = pgTable("oauth_states", {
 });
 
 /**
+ * A bootcamp: the interview about a client's business, its map and its plan. Only the person who
+ * created it can see it, and deleting it deletes the row, so nothing of it is left. The JSON
+ * columns are read through their schemas (packages/contracts), never trusted as they are.
+ */
+export const bootcamps = pgTable(
+  "bootcamps",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    customerId: text("customer_id").notNull(),
+    principalId: text("principal_id").notNull(),
+    name: text("name").notNull(),
+    language: text("language").$type<"en" | "bg">().notNull(),
+    /** Where the person is: "prep", "q1" to "q27", "end1" to "end6" or "done". */
+    currentQuestion: text("current_question").notNull().default("prep"),
+    status: text("status").$type<"interview" | "finished">().notNull().default("interview"),
+    /** Counts what a person saves (never what a job writes); an older one is refused with 409. */
+    revision: integer("revision").notNull().default(1),
+    /** Pasted notes, the drafts made from them, and that job's state. */
+    preparation: jsonb("preparation"),
+    answers: jsonb("answers"),
+    /** Per stage: the analysis job's state, its follow-up questions and its suggestions for the map. */
+    followUps: jsonb("follow_ups"),
+    /** Only the person's edits: the map itself is calculated from the answers. */
+    map: jsonb("map"),
+    /** The plan, its job's state and the person's adjustments. */
+    plan: jsonb("plan"),
+    createdAt: ts("created_at").notNull().defaultNow(),
+    updatedAt: ts("updated_at").notNull().defaultNow(),
+  },
+  (t) => [index("bootcamps_owner_idx").on(t.customerId, t.principalId, t.createdAt)],
+);
+
+/**
  * A meeting to transcribe: a notetaker bot sent into a Zoom, Teams or Google Meet meeting (Vexa),
  * or a recording a person uploaded afterwards (platform "upload", transcribed by the platform's
  * transcriber service). The person who invited the bot or uploaded the recording owns the record

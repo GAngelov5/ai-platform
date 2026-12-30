@@ -3,6 +3,7 @@ import type { Database } from "./client.js";
 import {
   agentRuns,
   auditEvents,
+  bootcamps,
   conversations,
   documentContent,
   passageEmbeddings,
@@ -24,6 +25,34 @@ import {
 } from "./schema.js";
 
 export type MeetingCaptureRow = typeof meetingCaptures.$inferSelect;
+
+export type BootcampRow = typeof bootcamps.$inferSelect;
+/** A bootcamp in the list: without its notes, answers, map and plan, which can be large. */
+export type BootcampListRow = Pick<BootcampRow, "id" | "name" | "language" | "currentQuestion" | "status" | "revision" | "createdAt" | "updatedAt"> & { planStatus: string | null; planStartedAt: string | null };
+/** The fields of a bootcamp that change after it is created. */
+export type BootcampPatch = Partial<Pick<BootcampRow, "name" | "currentQuestion" | "status" | "revision" | "preparation" | "answers" | "followUps" | "map" | "plan">>;
+
+/**
+ * A database error without the query's values: the driver puts them in its message, and the API
+ * logs the message of an unexpected error, which would write people's answers to the log.
+ */
+export class BootcampStorageError extends Error {
+  constructor(readonly operation: string) {
+    super(`Bootcamp storage failed (${operation})`);
+    this.name = "BootcampStorageError";
+  }
+}
+
+async function withoutValues<T>(operation: string, run: () => Promise<T>): Promise<T> {
+  try {
+    return await run();
+  } catch {
+    // Deliberately without a cause: the original error carries the values.
+    throw new BootcampStorageError(operation);
+  }
+}
+
+const isUuid = (id: string) => /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id);
 
 export interface LiveEvidenceRecord {
   evidenceId: string;
@@ -656,6 +685,91 @@ export function createRepositories(db: Database) {
             and(eq(meetingCaptures.customerId, customerId), eq(meetingCaptures.principalId, principalId), eq(meetingCaptures.id, id), isNull(meetingCaptures.approvedAt)),
           )
           .returning({ id: meetingCaptures.id });
+        return rows.length > 0;
+      },
+    },
+
+    /** Bootcamps; every read and write is scoped to the owner, and no error carries what people typed. */
+    bootcamps: {
+      async create(row: { customerId: string; principalId: string; name: string; language: "en" | "bg" }): Promise<BootcampRow> {
+        const [created] = await withoutValues("create", () => db.insert(bootcamps).values(row).returning());
+        if (created === undefined) throw new BootcampStorageError("create");
+        return created;
+      },
+      async listForOwner(customerId: string, principalId: string, limit = 200): Promise<BootcampListRow[]> {
+        return withoutValues("list", () =>
+          db
+            .select({
+              id: bootcamps.id,
+              name: bootcamps.name,
+              language: bootcamps.language,
+              currentQuestion: bootcamps.currentQuestion,
+              status: bootcamps.status,
+              revision: bootcamps.revision,
+              createdAt: bootcamps.createdAt,
+              updatedAt: bootcamps.updatedAt,
+              planStatus: sql<string | null>`${bootcamps.plan}->>'status'`,
+              planStartedAt: sql<string | null>`${bootcamps.plan}->>'startedAt'`,
+            })
+            .from(bootcamps)
+            .where(and(eq(bootcamps.customerId, customerId), eq(bootcamps.principalId, principalId)))
+            .orderBy(desc(bootcamps.createdAt))
+            .limit(limit),
+        );
+      },
+      async getForOwner(customerId: string, principalId: string, id: string): Promise<BootcampRow | undefined> {
+        if (!isUuid(id)) return undefined;
+        const [row] = await withoutValues("read", () =>
+          db
+            .select()
+            .from(bootcamps)
+            .where(and(eq(bootcamps.customerId, customerId), eq(bootcamps.principalId, principalId), eq(bootcamps.id, id))),
+        );
+        return row;
+      },
+      /**
+       * Changes a bootcamp under a row lock: `change` sees the row as it is now and returns what to
+       * write (nothing to leave it alone), so a person's save and a finishing job can't overwrite each
+       * other. What `change` throws reaches the caller; a database error does not (see above).
+       * Undefined when there is no such bootcamp, or it isn't this person's.
+       */
+      async change(customerId: string, principalId: string, id: string, change: (row: BootcampRow) => BootcampPatch | undefined): Promise<BootcampRow | undefined> {
+        if (!isUuid(id)) return undefined;
+        // Kept aside, so that what `change` refuses isn't mistaken for a database error.
+        const refusals: Error[] = [];
+        const result = await withoutValues("change", () =>
+          db.transaction(async (tx) => {
+            const [row] = await tx
+              .select()
+              .from(bootcamps)
+              .where(and(eq(bootcamps.customerId, customerId), eq(bootcamps.principalId, principalId), eq(bootcamps.id, id)))
+              .for("update");
+            if (row === undefined) return undefined;
+            let patch: BootcampPatch | undefined;
+            try {
+              patch = change(row);
+            } catch (error) {
+              refusals.push(error instanceof Error ? error : new Error("Bootcamp change refused"));
+              return undefined;
+            }
+            if (patch === undefined) return row;
+            const [updated] = await tx.update(bootcamps).set({ ...patch, updatedAt: new Date() }).where(eq(bootcamps.id, id)).returning();
+            return updated;
+          }),
+        );
+        const [refusal] = refusals;
+        if (refusal !== undefined) throw refusal;
+        return result;
+      },
+      /** False when there was nothing of this person's to delete. */
+      async deleteForOwner(customerId: string, principalId: string, id: string): Promise<boolean> {
+        if (!isUuid(id)) return false;
+        const rows = await withoutValues("delete", () =>
+          db
+            .delete(bootcamps)
+            .where(and(eq(bootcamps.customerId, customerId), eq(bootcamps.principalId, principalId), eq(bootcamps.id, id)))
+            .returning({ id: bootcamps.id }),
+        );
         return rows.length > 0;
       },
     },

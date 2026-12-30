@@ -35,6 +35,7 @@ import { WorkflowService } from "@platform/workflows";
 import { fileURLToPath } from "node:url";
 import type { Logger } from "./logger.js";
 import { OidcLogin } from "./auth/oidc.js";
+import { BootcampService } from "./bootcamp.service.js";
 import { MeetingCaptureService } from "./meetings.service.js";
 
 export const DEFAULT_FIXTURES_ROOT = fileURLToPath(new URL("../../../fixtures", import.meta.url));
@@ -71,6 +72,8 @@ export interface PlatformDeps {
   oidc?: OidcLogin;
   /** Meetings (uploaded recordings, the notetaker bot) and their protocols; undefined when not configured. */
   meetings?: MeetingCaptureService;
+  /** Bootcamp (interview, business map, plan); undefined when turned off (BOOTCAMP_ENABLED=false). */
+  bootcamp?: BootcampService;
 }
 
 /** Chunks of exactly the catalogued version, from the platform content store (ADR 0009). */
@@ -233,5 +236,6 @@ export async function buildDeps(input: {
         settleMs: input.meetingSettleMs,
       })
     : undefined;
-  return { config, repos, knowledge, agents, entitlements, runtime, model, logger, pingDatabase: input.pingDatabase, actions, capabilities, connectors, workflows, admin: createAdminQueries(db), connections, oidc, meetings };
+  const bootcamp = config.bootcampEnabled ? new BootcampService({ repos, model, logger: input.logger, modelTimeoutMs: config.model.provider === "fake" ? undefined : config.model.timeoutMs }) : undefined;
+  return { config, repos, knowledge, agents, entitlements, runtime, model, logger, pingDatabase: input.pingDatabase, actions, capabilities, connectors, workflows, admin: createAdminQueries(db), connections, oidc, meetings, bootcamp };
 }

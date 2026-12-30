@@ -15,10 +15,12 @@ import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import type { GenerateRequest } from "@platform/ai";
 import { createTestDatabase } from "@platform/database/testing";
 import { loadPlatformConfig } from "@platform/security";
 import { seedFixtures } from "@platform/worker/seed";
 import { buildDeps, createApiApp, createLogger } from "../src/app.js";
+import { bootcampReply } from "./bootcamp-e2e-model.js";
 
 const API_PORT = Number(process.env.E2E_API_PORT ?? 4731);
 const WEB_ORIGIN = process.env.E2E_WEB_ORIGIN ?? "http://localhost:3731";
@@ -56,12 +58,14 @@ const PROTOCOL = {
   questions: [{ point: "2", question: "Who approves the budget?" }],
 };
 
-/** Writes the protocol after a short pause, so "Writing…" can be seen. */
+/** Writes the protocol, or answers Bootcamp, after a short pause, so "Writing…" can be seen. */
 const scriptedModel = {
   descriptor: { provider: "e2e", name: "scripted-protocol" },
-  async generate() {
-    await new Promise((r) => setTimeout(r, 1500));
-    return { text: JSON.stringify(PROTOCOL), finishReason: "stop", usage: {}, model: scriptedModel.descriptor };
+  async generate(req: GenerateRequest) {
+    await new Promise((r) => {
+      setTimeout(r, 1500);
+    });
+    return { text: bootcampReply(req) ?? JSON.stringify(PROTOCOL), finishReason: "stop", usage: {}, model: scriptedModel.descriptor };
   },
 };
 

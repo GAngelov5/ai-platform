@@ -37,7 +37,7 @@ export class HealthController {
     checks.model = this.deps.model.health ? await this.deps.model.health().catch(() => ({ ok: false, detail: "health check failed" })) : { ok: true, detail: this.deps.model.descriptor.provider };
     for (const c of this.deps.connectors.list()) {
       // Integrations degrade gracefully: an unhealthy connector removes its tools from runs, so it does not fail readiness.
-      const h = await Promise.race([c.health(), new Promise<{ ok: boolean; detail: string }>((r) => setTimeout(() => r({ ok: false, detail: "health timeout" }), 3000))]);
+      const h = await Promise.race([c.health(), new Promise<{ ok: boolean; detail: string }>((r) => { setTimeout(() => { r({ ok: false, detail: "health timeout" }); }, 3000); })]);
       checks[`connector:${c.id}`] = { ok: true, detail: `${h.ok ? "healthy" : "degraded"}: ${h.detail ?? ""}` };
     }
     const ok = Object.values(checks).every((c) => c.ok);
@@ -49,6 +49,6 @@ export class HealthController {
   @Get("config/public")
   publicConfig(): PublicConfig {
     const c = this.deps.config;
-    return { brandName: c.brandName, environment: c.env, knowledgeProvider: c.knowledge.provider, modelProvider: this.deps.model.descriptor.provider, modelMode: c.model.mode, authMode: c.auth.mode, meetingsEnabled: !!this.deps.meetings, meetingUploadsEnabled: !!c.meetings?.transcriber, meetingUploadMaxBytes: c.meetings?.transcriber?.maxUploadBytes, meetingBotEnabled: !!c.meetings?.vexa, meetingRecordingsKept: !!c.meetings?.transcriber && !!c.meetings.recordingsDir, meetingProtocolLogo: !!c.meetings?.protocolLogo, meetingProtocolLetterhead: !!c.meetings?.protocolLetterhead, meetingDefaults: c.meetings?.defaults };
+    return { brandName: c.brandName, environment: c.env, knowledgeProvider: c.knowledge.provider, modelProvider: this.deps.model.descriptor.provider, modelMode: c.model.mode, authMode: c.auth.mode, bootcampEnabled: !!this.deps.bootcamp, meetingsEnabled: !!this.deps.meetings, meetingUploadsEnabled: !!c.meetings?.transcriber, meetingUploadMaxBytes: c.meetings?.transcriber?.maxUploadBytes, meetingBotEnabled: !!c.meetings?.vexa, meetingRecordingsKept: !!c.meetings?.transcriber && !!c.meetings.recordingsDir, meetingProtocolLogo: !!c.meetings?.protocolLogo, meetingProtocolLetterhead: !!c.meetings?.protocolLetterhead, meetingDefaults: c.meetings?.defaults };
   }
 }

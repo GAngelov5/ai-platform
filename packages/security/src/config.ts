@@ -142,6 +142,9 @@ const EnvSchema = z.object({
   MEETING_DEFAULT_APPROVER: z.string().max(200).default(""),
   ACTION_PROPOSAL_TTL_MINUTES: z.coerce.number().int().min(1).max(24 * 60).default(30),
 
+  /** The Bootcamp module: part of every deployment, without a licence check, unless turned off here. */
+  BOOTCAMP_ENABLED: bool.default(true),
+
   MODEL_MODE: z.enum(["local", "hybrid"]).default("local"),
   MODEL_PROVIDER: z.enum(["fake", "openai-compatible"]).default("fake"),
   MODEL_BASE_URL: z.string().url().optional(),
@@ -205,6 +208,8 @@ export interface PlatformConfig {
     airtable?: { clientId: string; clientSecret: string; redirectUri: string };
     connectionEncryptionKey?: string;
   };
+  /** The Bootcamp module (interview, business map, plan). */
+  bootcampEnabled: boolean;
   /** Meetings: recordings uploaded for transcription, a notetaker bot (Vexa), or both. */
   meetings?: {
     botName: string;
@@ -528,6 +533,7 @@ export function loadPlatformConfig(
         : undefined,
       connectionEncryptionKey: e.CONNECTION_ENCRYPTION_KEY,
     },
+    bootcampEnabled: e.BOOTCAMP_ENABLED,
     meetings:
       e.MEETINGS_ENABLED || (e.VEXA_API_URL && e.VEXA_API_KEY) || (e.TRANSCRIBER_API_URL && e.TRANSCRIBER_API_KEY)
         ? {

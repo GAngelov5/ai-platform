@@ -6,7 +6,7 @@ import { LANGS, useT } from "@platform/ui";
 import { api } from "../lib/api";
 import { useActions } from "../lib/usePendingActions";
 
-type Section = "assistants" | "inbox" | "meetings" | "connections" | "admin" | "none";
+type Section = "bootcamp" | "assistants" | "inbox" | "meetings" | "connections" | "admin" | "none";
 
 const initials = (name: string) =>
   name
@@ -26,7 +26,10 @@ export function Header({ me, config, onLogout, active = "none" }: { me?: MeRespo
 
   useEffect(() => {
     if (!open) return;
-    const onDoc = (e: MouseEvent) => !menuRef.current?.contains(e.target as Node) && setOpen(false);
+    const menu = menuRef.current;
+    const onDoc = (e: MouseEvent) => {
+      if (menu !== null && !e.composedPath().includes(menu)) setOpen(false);
+    };
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
     document.addEventListener("mousedown", onDoc);
     document.addEventListener("keydown", onKey);
@@ -35,6 +38,13 @@ export function Header({ me, config, onLogout, active = "none" }: { me?: MeRespo
       document.removeEventListener("keydown", onKey);
     };
   }, [open]);
+
+  const signOut = async () => {
+    await api("/api/auth/logout", { method: "POST" });
+    setOpen(false);
+    onLogout?.();
+    window.location.href = "/";
+  };
 
   const navLink = (href: string, label: string, section: Section, extra?: React.ReactNode) => (
     <a
@@ -54,7 +64,8 @@ export function Header({ me, config, onLogout, active = "none" }: { me?: MeRespo
         <span className="font-bold tracking-tight">{config?.brandName ?? "Company Brain"}</span>
       </a>
       {me && (
-        <nav aria-label="Main" className="ml-3 flex gap-0.5 text-sm">
+        <nav aria-label="Main" className="ml-3 flex flex-wrap gap-0.5 text-sm">
+          {config?.bootcampEnabled && navLink("/bootcamp", t("nav.bootcamp"), "bootcamp")}
           {navLink("/chat", t("nav.assistants"), "assistants")}
           {navLink(
             "/inbox",
@@ -114,12 +125,7 @@ export function Header({ me, config, onLogout, active = "none" }: { me?: MeRespo
               <button
                 role="menuitem"
                 type="button"
-                onClick={async () => {
-                  await api("/api/auth/logout", { method: "POST" });
-                  setOpen(false);
-                  onLogout?.();
-                  window.location.href = "/";
-                }}
+                onClick={() => void signOut()}
                 className="flex min-h-11 w-full cursor-pointer items-center rounded-lg border-0 bg-transparent px-2.5 text-left text-ink hover:bg-panel"
               >
                 {t("menu.signOut")}

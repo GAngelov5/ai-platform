@@ -6,7 +6,10 @@ import { NotFoundOrForbiddenError, NotLicensedError, UnauthenticatedError } from
 import type { Response } from "express";
 import { ZodError } from "zod";
 import type { PlatformRequest } from "./auth/http.js";
+import { BootcampError } from "./bootcamp.service.js";
 import type { Logger } from "./logger.js";
+
+const BOOTCAMP_STATUS = { conflict: 409, empty_answer: 400, not_finished: 409, no_plan: 409, bad_edit: 400, map_full: 409, notes_empty: 400, notes_too_long: 413, already_preparing: 409 } as const satisfies Record<BootcampError["code"], number>;
 
 @Catch()
 export class PlatformErrorFilter implements ExceptionFilter {
@@ -54,6 +57,8 @@ export class PlatformErrorFilter implements ExceptionFilter {
       if (err.code === "unavailable" || err.code === "transcriber_unavailable") this.logger.warn({ requestId, reason: err.code }, "meeting service unavailable");
       return send(status, { error: `meeting_${err.code}`, message: err.message });
     }
+    // Written for the person; never carries what they typed.
+    if (err instanceof BootcampError) return send(BOOTCAMP_STATUS[err.code], { error: `bootcamp_${err.code}`, message: err.message });
     if (err instanceof NotFoundOrForbiddenError) return send(404, { error: "not_found", message: "Not found" });
     if (err instanceof UnauthenticatedError) return send(401, { error: "unauthenticated", message: "Authentication required" });
     if (err instanceof KnowledgeBackendError) {
@@ -65,7 +70,7 @@ export class PlatformErrorFilter implements ExceptionFilter {
       const code = status === 401 ? "unauthenticated" : status === 403 ? "forbidden" : status === 404 ? "not_found" : "http_error";
       return send(status, { error: code, message: status === 401 ? "Authentication required" : err.message });
     }
-    this.logger.error({ requestId, err: { name: (err as Error)?.name, message: (err as Error)?.message } }, "unhandled error");
+    this.logger.error({ requestId, err: err instanceof Error ? { name: err.name, message: err.message } : {} }, "unhandled error");
     return send(500, { error: "internal_error", message: "Internal error" });
   }
 }

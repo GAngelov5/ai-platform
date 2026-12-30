@@ -22,17 +22,18 @@ async function ensureCsrf(): Promise<string> {
   return ((await r.json()) as { token: string }).token;
 }
 
-/** Same-origin API call. Identity is the HttpOnly session cookie; nothing identity-related is sent in the body. */
-export async function api<T>(path: string, init: { method?: string; body?: unknown; signal?: AbortSignal } = {}): Promise<T> {
+/** Same-origin API call. Identity is the HttpOnly session cookie; nothing identity-related is sent in the body. `text` is sent as plain text instead of a JSON `body`. */
+export async function api<T>(path: string, init: { method?: string; body?: unknown; text?: string; signal?: AbortSignal } = {}): Promise<T> {
   const method = init.method ?? "GET";
   const headers: Record<string, string> = {};
   if (method !== "GET") headers[CSRF_HEADER] = await ensureCsrf();
-  if (init.body !== undefined) headers["content-type"] = "application/json";
+  if (init.text !== undefined) headers["content-type"] = "text/plain; charset=utf-8";
+  else if (init.body !== undefined) headers["content-type"] = "application/json";
   const res = await fetch(path, {
     method,
     headers,
     credentials: "same-origin",
-    body: init.body === undefined ? undefined : JSON.stringify(init.body),
+    body: init.text ?? (init.body === undefined ? undefined : JSON.stringify(init.body)),
     signal: init.signal,
   });
   const text = await res.text();

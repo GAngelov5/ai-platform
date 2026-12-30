@@ -28,6 +28,8 @@ x-app-env: &app-env
   MODEL_NAME: ${MODEL_NAME:-}
   MODEL_API_KEY: ${MODEL_API_KEY:-}
   MODEL_APPROVED_ENDPOINTS: ${MODEL_APPROVED_ENDPOINTS:-}
+  # Bootcamp (interview, business map, plan): on unless set to false.
+  BOOTCAMP_ENABLED: ${BOOTCAMP_ENABLED:-true}
   # Uploaded meeting recordings: the transcriber service below (profile "transcriber").
   TRANSCRIBER_API_URL: ${TRANSCRIBER_API_URL:-}
   TRANSCRIBER_API_KEY: ${TRANSCRIBER_API_KEY:-}

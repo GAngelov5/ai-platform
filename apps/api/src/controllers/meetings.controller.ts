@@ -20,6 +20,7 @@ import { Ctx } from "../auth/decorators.js";
 import type { PlatformDeps } from "../deps.js";
 import { MAX_AGENDA_BYTES } from "../meeting-agenda.js";
 import { recordingName, type MeetingCaptureService } from "../meetings.service.js";
+import { readBody } from "../read-body.js";
 import { DEPS } from "../tokens.js";
 
 const tooLarge = (limit: number) => new MeetingBotError("too_large", `The recording is larger than ${Math.round(limit / (1024 * 1024))} MB. Upload the sound only (for example an .m4a or .mp3 file) or a shorter part.`);
@@ -28,19 +29,6 @@ const tooLarge = (limit: number) => new MeetingBotError("too_large", `The record
 const MAX_TRANSCRIPT_BYTES = 2 * 1024 * 1024;
 const transcriptTooLarge = () => new MeetingBotError("too_large", "The transcript is larger than 2 MB.");
 const agendaTooLarge = () => new MeetingBotError("too_large", "The agenda file is larger than 2 MB.");
-
-/** The request body, refused once it grows past `max` bytes. */
-async function readBody(req: Request, max: number, tooLarge: () => Error): Promise<Buffer> {
-  if (Number(req.headers["content-length"]) > max) throw tooLarge();
-  const chunks: Buffer[] = [];
-  let bytes = 0;
-  for await (const chunk of req as AsyncIterable<Buffer>) {
-    bytes += chunk.length;
-    if (bytes > max) throw tooLarge();
-    chunks.push(chunk);
-  }
-  return Buffer.concat(chunks);
-}
 
 /** Meetings: added transcripts, uploaded recordings and the notetaker bot. Every route answers 404 when meetings are off. */
 @Controller("meetings")
@@ -182,13 +170,13 @@ export class MeetingsController {
   async recording(@Ctx() ctx: TrustedContext, @Param("id") id: string, @Res() res: Response): Promise<void> {
     const path = await this.service.recording(ctx, id);
     // Served from inside the recordings folder (which may itself sit under a dot folder such as .local).
-    await new Promise<void>((resolve, reject) =>
+    await new Promise<void>((resolve, reject) => {
       res.sendFile(
         basename(path),
         { root: dirname(path), headers: { "cache-control": "private, no-cache", "x-content-type-options": "nosniff" } },
         (err) => (err && !res.headersSent ? reject(err) : resolve()),
-      ),
-    );
+      );
+    });
   }
 
   /** Writes the protocol again from the transcript, details and speaker names. */
