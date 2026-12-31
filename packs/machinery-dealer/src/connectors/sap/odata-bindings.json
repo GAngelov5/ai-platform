@@ -1,0 +1,70 @@
+{
+  "catalog": "machinery-dealer/sap",
+  "bindings": {
+    "customer": {
+      "service": "/sap/opu/odata/sap/API_BUSINESS_PARTNER",
+      "entitySet": "A_BusinessPartner",
+      "confidence": "standard",
+      "filter": "Customer ne ''",
+      "delta": { "property": "LastChangeDate", "type": "datetime" },
+      "fields": {
+        "customerNo": "Customer",
+        "name": "BusinessPartnerFullName",
+        "taxId": "to_Customer/TaxNumber1",
+        "vatId": "to_Customer/VATRegistration",
+        "street": "to_BusinessPartnerAddress/StreetName",
+        "houseNo": "to_BusinessPartnerAddress/HouseNumber",
+        "postcode": "to_BusinessPartnerAddress/PostalCode",
+        "city": "to_BusinessPartnerAddress/CityName",
+        "country": "to_BusinessPartnerAddress/Country",
+        "blocked": "BusinessPartnerIsBlocked",
+        "deleted": "to_Customer/DeletionIndicator",
+        "changedAt": "LastChangeDate"
+      }
+    },
+    "sale": {
+      "service": "/sap/opu/odata/sap/API_SALES_ORDER_SRV",
+      "entitySet": "A_SalesOrder",
+      "confidence": "standard",
+      "scope": "SalesOrganization",
+      "delta": { "property": "LastChangeDateTime", "type": "datetimeoffset" },
+      "explode": "to_Item",
+      "requireSelection": "set the machine-sale filter (order types or material groups) for this connection",
+      "fields": {
+        "documentNo": "SalesOrder",
+        "itemNo": "to_Item/SalesOrderItem",
+        "documentType": "SalesOrderType",
+        "salesOrg": "SalesOrganization",
+        "date": "SalesOrderDate",
+        "customerNo": "SoldToParty",
+        "material": "to_Item/Material",
+        "status": "OverallSDProcessStatus",
+        "changedAt": "LastChangeDateTime"
+      }
+    },
+    "machine": {
+      "service": "/sap/opu/odata/sap/API_EQUIPMENT",
+      "entitySet": "Equipment",
+      "confidence": "candidate",
+      "fields": {
+        "equipmentNo": "Equipment",
+        "material": "Material",
+        "serialNo": "SerialNumber",
+        "description": "EquipmentName"
+      }
+    },
+    "serviceOrder": {
+      "service": "/sap/opu/odata/sap/API_MAINTENANCEORDER",
+      "entitySet": "MaintenanceOrder",
+      "confidence": "candidate",
+      "fields": {
+        "orderNo": "MaintenanceOrder",
+        "orderType": "MaintenanceOrderType",
+        "equipmentNo": "Equipment",
+        "startDate": "MaintOrdBasicStartDate",
+        "endDate": "MaintOrdBasicEndDate",
+        "shortText": "MaintenanceOrderDesc"
+      }
+    }
+  }
+}

@@ -1,0 +1,72 @@
+{
+  "catalog": "machinery-dealer/sap",
+  "version": 1,
+  "entities": {
+    "customer": {
+      "description": "A customer in SAP: the second source of Organization (ADR 0018, 17a).",
+      "key": ["customerNo"],
+      "fields": {
+        "customerNo": { "kind": "id", "required": true, "description": "SAP customer number, ALPHA-out; Airtable carries the same number." },
+        "name": { "kind": "text", "required": true, "description": "Official name." },
+        "taxId": { "kind": "text", "description": "National tax number (EIK / BULSTAT) as SAP holds it." },
+        "vatId": { "kind": "text", "description": "VAT registration number." },
+        "street": { "kind": "text" },
+        "houseNo": { "kind": "text" },
+        "postcode": { "kind": "text" },
+        "city": { "kind": "text" },
+        "country": { "kind": "country" },
+        "blocked": { "kind": "flag", "description": "Central or order block." },
+        "deleted": { "kind": "flag", "description": "Deletion flag or marked for archiving." },
+        "changedAt": { "kind": "stamp" }
+      }
+    },
+    "sale": {
+      "description": "One machine item of a sales order. No prices, conditions, costs or margins.",
+      "key": ["documentNo", "itemNo"],
+      "fields": {
+        "documentNo": { "kind": "id", "required": true },
+        "itemNo": { "kind": "id", "required": true },
+        "documentType": { "kind": "text", "required": true },
+        "salesOrg": { "kind": "text" },
+        "date": { "kind": "date", "required": true },
+        "customerNo": { "kind": "id", "required": true, "description": "Sold-to party." },
+        "material": { "kind": "id", "required": true },
+        "serialNo": { "kind": "id", "description": "Often missing on orders; counted, never invented." },
+        "status": { "kind": "text" },
+        "changedAt": { "kind": "stamp" }
+      }
+    },
+    "machine": {
+      "description": "A machine by material and serial number (one material has many serials).",
+      "key": ["material", "serialNo"],
+      "fields": {
+        "material": { "kind": "id", "required": true },
+        "serialNo": { "kind": "id", "required": true },
+        "equipmentNo": { "kind": "id" },
+        "description": { "kind": "longText" },
+        "ownerCustomerNo": { "kind": "id" },
+        "deliveryDate": { "kind": "date" },
+        "warrantyEnd": { "kind": "date" },
+        "changedAt": { "kind": "stamp" }
+      }
+    },
+    "serviceOrder": {
+      "description": "A service order on a machine. No costs, no technicians' names or time.",
+      "key": ["orderNo"],
+      "fields": {
+        "orderNo": { "kind": "id", "required": true },
+        "orderType": { "kind": "text", "required": true },
+        "customerNo": { "kind": "id" },
+        "equipmentNo": { "kind": "id" },
+        "material": { "kind": "id" },
+        "serialNo": { "kind": "id" },
+        "createdOn": { "kind": "date" },
+        "startDate": { "kind": "date" },
+        "endDate": { "kind": "date" },
+        "status": { "kind": "text" },
+        "shortText": { "kind": "longText", "description": "Untrusted text." },
+        "changedAt": { "kind": "stamp" }
+      }
+    }
+  }
+}
