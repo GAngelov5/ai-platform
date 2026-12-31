@@ -657,6 +657,53 @@ importers:
         specifier: ^5.0.3
         version: 5.0.3(@types/node@24.19.1)(vite@8.3.2(@types/node@24.19.1)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15))
 
+  packages/records:
+    dependencies:
+      '@platform/connectors':
+        specifier: workspace:*
+        version: link:../connectors
+      '@platform/security':
+        specifier: workspace:*
+        version: link:../security
+      zod:
+        specifier: ^4.6.0
+        version: 4.6.5
+    devDependencies:
+      '@types/node':
+        specifier: ^24
+        version: 24.19.1
+      typescript:
+        specifier: ^7.0.2
+        version: 7.0.2
+      vitest:
+        specifier: ^5.0.3
+        version: 5.0.3(@types/node@24.19.1)(vite@8.3.2(@types/node@24.19.1)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15))
+
+  packages/sap:
+    dependencies:
+      '@platform/connectors':
+        specifier: workspace:*
+        version: link:../connectors
+      '@platform/records':
+        specifier: workspace:*
+        version: link:../records
+      zod:
+        specifier: ^4.6.0
+        version: 4.6.5
+    devDependencies:
+      '@platform/pack-machinery-dealer':
+        specifier: workspace:*
+        version: link:../../packs/machinery-dealer
+      '@types/node':
+        specifier: ^24
+        version: 24.19.1
+      typescript:
+        specifier: ^7.0.2
+        version: 7.0.2
+      vitest:
+        specifier: ^5.0.3
+        version: 5.0.3(@types/node@24.19.1)(vite@8.3.2(@types/node@24.19.1)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15))
+
   packages/security:
     dependencies:
       '@platform/contracts':
@@ -731,6 +778,18 @@ importers:
       '@platform/mcp-atlas-tracker':
         specifier: workspace:*
         version: link:../../services/mcp-atlas-tracker
+      '@types/node':
+        specifier: ^24
+        version: 24.19.1
+      typescript:
+        specifier: ^7.0.2
+        version: 7.0.2
+      vitest:
+        specifier: ^5.0.3
+        version: 5.0.3(@types/node@24.19.1)(vite@8.3.2(@types/node@24.19.1)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15))
+
+  packs/machinery-dealer:
+    devDependencies:
       '@types/node':
         specifier: ^24
         version: 24.19.1
